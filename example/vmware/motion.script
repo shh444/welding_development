@@ -1,0 +1,546 @@
+#Function related with motion and pose calculation and welding Touch
+
+def touch_config():
+# Function Description: touch by force torque sensor or wcr signal from power source
+# Parameter Description
+#  ----- [0] isTouchWCR : Touch by signal from power source
+  global isTouchWCR = True
+end
+touch_config()
+
+def contact_fun(feature, direction, position_distance,fun_speed=50,fun_acc=100,back_trig=False,back_dis=0,sens = 2):
+  if(isTouchWCR):
+    get_contact_p = contact_fun_wcr(feature,direction,position_distance,fun_speed,fun_acc,back_trig,back_dis,sens)
+  else:
+    get_contact_p = contact_fun_sens(feature,direction,position_distance,fun_speed,fun_acc,back_trig,back_dis,sens)
+  end
+  return get_contact_p
+end
+
+def contact_fun_sens(feature, direction, position_distance,fun_speed=50,fun_acc=100,back_trig=False,back_dis=0,sens = 2):
+  global move_flag=0
+  global g_f = feature
+  global g_d= direction
+  global g_pd = position_distance/1000
+  global g_ac = fun_acc/1000
+  global g_sp = fun_speed/1000
+  global force_T = p[0,0,0,0,0,0]
+  global force_T_all = force()
+  global contact_back_p = p[0,0,0,0,0,0]
+  global touch_begin = get_actual_tcp_pose()
+  global contact_trig = False
+
+  thread fun_thread_contact():
+    enter_critical
+    move_flag = 1
+    local towardsPos=calculate_p(g_f, g_d, g_pd)
+    global tp = towardsPos
+    movel(towardsPos, a=g_ac, v=g_sp)
+    move_flag = 2
+    exit_critical
+  end
+
+  thread tool_contact_thread():
+    while(True):
+      global force_torque = get_tcp_force()
+      force_B = p[ force_torque[0], force_torque[1], force_torque[2], 0, 0, 0 ]
+      torque_B = p[ force_torque[3], force_torque[4], force_torque[5], 0, 0, 0 ]
+      tcp = get_actual_tcp_pose()
+      rotation_BT = p[ 0, 0, 0, tcp[3], tcp[4], tcp[5] ]
+      if(norm(force_T[2])>4):
+        global contact_back_p = get_actual_tcp_pose()
+        contact_trig = True
+      else:
+        contact_trig = False
+      end
+      force_T = pose_trans( pose_inv(rotation_BT), force_B )
+      torque_T = pose_trans( pose_inv(rotation_BT), torque_B )
+      force_torque_T = p[ force_T[0], force_T[1], force_T[2], torque_T[0], torque_T[1], torque_T[2] ]    
+      sync()
+    end
+  end
+  while(is_steady()==False):
+    sync()
+  end
+  zero_ftsensor()
+  move_thread_han5 = run fun_thread_contact()
+  contact_thread_han5 = run tool_contact_thread()
+
+  while (True):
+    if (norm(force_T[2]) > sens and contact_back_p != p[0,0,0,0,0,0]):
+      kill move_thread_han5
+      kill contact_thread_han5
+      global get_contact_p = get_actual_tcp_pose()
+      stopl(3.0)
+      if (back_trig==True):
+        contact_back_p = feature_offset(contact_back_p,p[g_d[0]*back_dis/1000,g_d[1]*back_dis/1000,g_d[2]*back_dis/1000,0,0,0],feature)
+        movel(contact_back_p, a=3, v=0.1)
+      end
+      break
+    end
+    # dist exceed error 
+    # if (point_dist(touch_begin,contact_back_p)>0.15 and contact_back_p != p[0,0,0,0,0,0]):
+    #   write_port_register(142,121)
+    #   halt
+    # end
+    sync()
+  end
+  return contact_back_p
+end
+
+def contact_fun_wcr(feature, direction, position_distance,fun_speed=50,fun_acc=100,back_trig=False,back_dis=0,sens = 2):
+  global move_flag=0
+  global g_f = feature
+  global g_d= direction
+  global g_pd = position_distance/1000
+  global g_ac = fun_acc/1000
+  global g_sp = fun_speed/1000
+  global contact_back_p = p[0,0,0,0,0,0]
+  global contact_trig = False
+  global touch_begin = get_actual_tcp_pose()
+
+  thread fun_thread_contactw():
+    enter_critical
+    move_flag = 1
+    local towardsPos=calculate_p(g_f, g_d, g_pd)
+    global tp = towardsPos
+    movel(towardsPos, a=g_ac, v=g_sp)
+    move_flag = 2
+    exit_critical
+  end
+  write_welder(4,True)
+  write_port_register(211,0)
+  sleep(0.05)
+  get_stick = read_welder(4)
+  sleep(0.05)
+  move_thread_hanw = run fun_thread_contactw()
+  while (True):
+    global contact_back_p = get_actual_tcp_pose()
+    global get_stick = read_welder(4)
+    global get_stick_out = read_welder_control(4)
+    if(get_stick_out==False):
+      write_welder(4,True)
+    end
+    if(isHicomm):
+      touch_onoff=read_welder(4)
+    else:
+      touch_onoff = get_standard_digital_in(1)
+    end
+    if (touch_onoff):
+      kill move_thread_hanw
+      stopj(8.0)
+      if (back_trig==True):
+        back_p = feature_offset(get_actual_tcp_pose(),p[g_d[0]*back_dis/1000,g_d[1]*back_dis/1000,g_d[2]*back_dis/1000,0,0,0],feature)
+        movel(back_p, a=0.05, v=0.02)
+      end
+      break
+    end
+    # dist exceed error 
+    # if (point_dist(touch_begin,contact_back_p)>0.15 and contact_back_p != p[0,0,0,0,0,0]):
+    #   write_port_register(142,121)
+    #   halt
+    # end
+    sync()
+  end
+  return contact_back_p
+end
+
+def touch_fun2(left_dir = True,touch_sens=2):
+  x_dis = 20
+  next_distance = 20
+  if(left_dir):
+    l_dir = -1
+  else:
+    l_dir = +1
+  end
+  while(not(is_steady())):
+    sync()
+  end
+  write_port_register(211,0)
+  get_stick = read_welder(4)
+  if(get_stick==False):
+    write_welder(4,True)
+  end
+  sleep(0.1)
+  get_y_1=contact_fun(p[0,0,0,0,0,0],[1,0,0],10000,15,15,  False  ,0,touch_sens)
+  direction(p[0,0,0,0,0,0],[-0.5,0,0],x_dis,180,200)
+  direction(p[0,0,0,0,0,0],[0,1 * l_dir,0],x_dis,180,200)
+  get_y_2=contact_fun(p[0,0,0,0,0,0],[1,0,0],10000,15,15,  False  ,0,touch_sens)
+  direction(p[0,0,0,0,0,0],[-1,0,0],next_distance,180,200)
+
+  get_z_1=contact_fun(p[0,0,0,0,0,0],[0,-1 * l_dir,0],10000,15,15,  False  ,0,touch_sens)
+  direction(p[0,0,0,0,0,0],[0,0.5 * l_dir,0],x_dis,180,200)
+  direction(p[0,0,0,0,0,0],[-1,0,0],x_dis,180,200)
+  get_z_2=contact_fun(p[0,0,0,0,0,0],[0,-1 * l_dir,0],10000,15,15,  False  ,0,touch_sens)
+
+  write_welder(4,False)
+  if(left_dir):
+    result_p = touch_4p_get_middle(get_y_1,get_y_2,get_z_1,get_z_2,left_dir)
+  else:
+    result_p = touch_4p_get_middle(get_y_1,get_y_2,get_z_1,get_z_2,left_dir)
+  end
+
+  return result_p
+end
+
+def touch_fun_2f(left_dir = True,touch_sens=2):
+  x_dis = 10
+  next_distance = 20
+
+  if(left_dir):
+    l_dir = -1
+  else:
+    l_dir = +1
+  end
+  while(not(is_steady())):
+    sync()
+  end
+  write_port_register(211,0)
+  get_stick = read_welder(4)
+  if(get_stick==False):
+    write_welder(4,True)
+  end
+  sleep(0.1)
+  global get_y_1=contact_fun(p[0,0,0,0,0,0],[1,0,0],10000,15,15,  False  ,0,touch_sens)
+  direction(p[0,0,0,0,0,0],[-0.5,0,0],x_dis,180,200)
+  direction(p[0,0,0,0,0,0],[0,0,-1],x_dis,180,200)
+  global get_y_2=contact_fun(p[0,0,0,0,0,0],[1,0,0],10000,15,15,  False  ,0,touch_sens)
+  direction(p[0,0,0,0,0,0],[-1,0,0],next_distance,180,200)
+
+  global get_z_1=contact_fun(p[0,0,0,0,0,0],[0,0,-1],10000,15,15,  False  ,0,touch_sens)
+  direction(p[0,0,0,0,0,0],[0,0,0.5],x_dis,180,200)
+  direction(p[0,0,0,0,0,0],[-1,0,0],x_dis,180,200)
+  global get_z_2=contact_fun(p[0,0,0,0,0,0],[0,0,-1],10000,15,15,  False  ,0,touch_sens)
+  direction(p[0,0,0,0,0,0],[0,0,1],30,180,200)
+  write_welder(4,False)
+
+  result_p = touch_4p_get_middle(get_z_1,get_z_2,get_y_2,get_y_1,left_dir)
+
+  return result_p
+end
+
+def touch_4p_get_middle(get_wpy1,get_wpy2,get_wpz1,get_wpz2,left_dir):
+  #get 4 points and return welding axis
+  if(left_dir):
+    dir_y = 1
+  else:
+    dir_y = -1
+  end
+
+  feature_left = get_feature_Line_yz(get_wpy2,get_wpy1)
+  feature_right = get_feature_Line_yz(get_wpz2,get_wpz1)
+
+  global test1 = feature_offset(get_wpy2,p[0,0.03,0,0,0,0],feature_left)
+  test1 = p[test1[0],test1[1],test1[2],get_wpy2[3],get_wpy2[4],get_wpy2[5]]
+
+  global get_x_p = get_feature_pose(get_wpy1,feature_right)
+  global cent_p = feature_offset(get_wpy1,p[0,dir_y*get_x_p[0],0,0,0,0],feature_left)
+  cent_p = p[cent_p[0],cent_p[1],cent_p[2],get_wpy1[3],get_wpy1[4],get_wpy1[5]]
+
+  get_r_o = feature_offset(cent_p,p[0,-0.02,0,0,0,0],feature_right)
+  get_l_o = feature_offset(cent_p,p[0,-0.02,0,0,0,0],feature_left)
+
+  middle_lr = interpolate_pose(get_r_o,get_l_o,0.5)
+  
+  yy_dir = get_feature_Line_yz(middle_lr,get_l_o)
+  zz_dir = get_feature_Line_yz(middle_lr,cent_p)
+  g_y_dir = feature_offset(middle_lr,p[0,dir_y*point_dist(middle_lr,cent_p),0,0,0,0],yy_dir)
+  g_z_dir = feature_offset(middle_lr,p[0,point_dist(middle_lr,cent_p),0,0,0,0],zz_dir)
+
+  final_feature = get_feature_plane_yz(middle_lr,g_y_dir,g_z_dir)
+  get_result = p[cent_p[0],cent_p[1],cent_p[2],final_feature[3],final_feature[4],final_feature[5]]
+
+  return get_result
+end
+
+
+def find_curved_end(p1, p2, p3, dist=0,left_dir=True,wall_pose=p[0,0,0,0,0,0]):
+  end_pose = interpolate_curved(p1,p2,p3,0)
+  end_pose_1 = interpolate_curved(p1,p2,p3,-0.002)
+  #0.01 움직일 때 거리
+  global diff_p_1 = (end_pose_1[1] - end_pose[1]) * 1000
+  #벽까지의 거리
+  if(wall_pose != p[0,0,0,0,0,0]):
+    global diff_p_w = (wall_pose[1] - end_pose[1]) * 1000
+  elif(dist!=0):
+    global diff_p_w = dist
+  else:
+    return p1
+  end
+  #필요 이동 거리
+  global diff_p_al = diff_p_w/diff_p_1 * -0.002
+  global diff_p_pos = interpolate_curved(p1,p2,p3,diff_p_al)
+  return diff_p_pos
+end
+
+def interpolate_curved(p1, p2, p3, t):
+    L0 = (t-0.5)*(t-1)/(-0.5* -1)
+    L1 = (t-0)*(t-1)/(0.5*-0.5)
+    L2 = (t-0)*(t-0.5)/(1*0.5)
+
+    x = L0*p1[0] + L1*p2[0] + L2*p3[0]
+    y = L0*p1[1] + L1*p2[1] + L2*p3[1]
+    z = L0*p1[2] + L1*p2[2] + L2*p3[2]
+
+    return p[x, y, z,p1[3],p1[4],p1[5]]
+end
+
+def calculate_p(feature, direction, position_distance):
+  local posDir=[direction[0], direction[1], direction[2]]
+  if (norm(posDir) < 1e-6):
+    return get_target_waypoint()
+  end
+  local direction_vector_normalized=posDir
+  local displacement_pose=p[direction_vector_normalized[0] * position_distance,direction_vector_normalized[1] * position_distance,direction_vector_normalized[2] * position_distance,0,0,0]
+  local wanted_displacement_in_base_frame=pose_sub(pose_trans(feature, displacement_pose), feature)
+  return pose_add(get_target_waypoint(), wanted_displacement_in_base_frame)
+end
+
+def direction(feature, direction, position_distance,fun_speed=50,fun_acc=100):
+  global move_flag=0
+  global g_f = feature
+  global g_d= direction
+  global g_pd = position_distance/1000
+  global g_ac = fun_acc/1000
+  global g_sp = fun_speed/1000
+
+  thread fun_thread_direction():
+    enter_critical
+    
+    move_flag = 1
+    local towardsPos=calculate_p(g_f, g_d, g_pd)
+    global tp = towardsPos
+    movel(towardsPos, a=g_ac, v=g_sp)
+    move_flag = 2
+    exit_critical
+  end
+  move_thread_dirr2 = run fun_thread_direction()
+  while (True):
+    sleep(1.0E-10)
+    if (move_flag > 1):
+      kill move_thread_dirr2
+      break
+    end
+    sync()
+  end
+end
+
+def movel_singu(t_p,fun_speed=0.2,fun_acc=0.4,hard_mode=False):
+  global g_pp = t_p
+  global g_ac = fun_acc
+  global g_sp = fun_speed
+  move_flag = 0   
+  singu_var = singularity(t_p,hard_mode)
+  if(singu_var==True):
+    move_flag = 1
+    return True
+  end
+  thread fun_thread_movelsingu():
+    enter_critical
+    move_flag = 1
+    movel(g_pp, a=g_ac, v=g_sp)
+    move_flag = 2
+    exit_critical
+  end
+
+  move_thread_dirr = run fun_thread_movelsingu()
+  while(True):
+    sleep(1.0E-10)
+    if (move_flag > 1 or singularity(get_actual_tcp_pose(),hard_mode)):
+      kill move_thread_dirr
+      break
+    end
+    sync()
+  end
+  if(move_flag!=2):
+    stopj(3)
+    move_flag = 0
+    return True
+  else:
+    return False
+  end
+end
+
+def direction_singu(feature, direction, position_distance,fun_speed=50,fun_acc=100,hard_mode=False):
+  global move_flag=0
+  global g_f = feature
+  global g_d= direction
+  global g_pd = position_distance/1000
+  global g_ac = fun_acc/1000
+  global g_sp = fun_speed/1000
+  global stepsToRetract = 0
+  singu_var = singularity(get_actual_tcp_pose(),hard_mode)
+  if(singu_var==True):
+    move_flag = 1
+    return True
+  end
+  thread fun_thread_sing():
+    enter_critical
+    move_flag = 1
+    local towardsPos=calculate_p(g_f, g_d, g_pd)
+    global tp = towardsPos
+    movel(towardsPos, a=g_ac, v=g_sp)
+    move_flag = 2
+    exit_critical
+  end
+  thread_han_sing = run fun_thread_sing()
+  while (True):
+    sleep(1.0E-10)
+    if (move_flag > 1 or singularity(get_actual_tcp_pose(),hard_mode)):
+      kill thread_han_sing
+      break
+    end
+    sync()
+  end
+  if(move_flag!=2):
+    stopj(3)
+    move_flag = 0
+    return True
+  else:
+    return False
+  end
+end
+
+def singularity(target_pose,hard_mode=False):
+  if(hard_mode):
+    global angle_margin=15
+    global inner_UR3e=0.215
+    global outer_UR3e=0.5
+  else:
+    global angle_margin=8
+    global inner_UR3e=0.18
+    global outer_UR3e=0.56
+  end
+  global cj= get_actual_joint_positions()
+  global cp=get_actual_tool_flange_pose()
+  if (r2d(cj[4])>-angle_margin  and  r2d(cj[4]) <= angle_margin):
+    global msg="wirst singularity"  
+    return True
+  else:
+    if (r2d(cj[4])>-angle_margin+180  and  r2d(cj[4])<angle_margin+180):
+      global msg="wirst singularity"
+      return True
+    end
+  end
+
+  if (r2d(cj[2])>-angle_margin  and  r2d(cj[2]) <= angle_margin):
+    global msg="wirst singularity2"  
+    return True
+  end
+  global distance_tool=sqrt(cp[0]*cp[0]+cp[1]*cp[1])
+  if (distance_tool<inner_UR3e):
+    global msg="inner singularity"
+    return True
+  end
+  global distance_tool=sqrt(cp[0]*cp[0]+cp[1]*cp[1]+cp[2]*cp[2])
+  if (distance_tool>outer_UR3e):
+    global msg="outer singularity"
+    return True
+  end
+  return False
+end
+
+
+def side_apply(apply_p,cent_line,side_t):
+  offset_v = p[0,side_t/1000,0,0,0,0]
+  if(cent_line==p[0,0,0,0,0,0]):
+    return_v = pose_add(apply_p,offset_v)
+  else:
+    return_v = feature_offset(apply_p,offset_v,cent_line)
+  end
+  return return_v
+end
+
+def plus_minus(num):
+  if(num<0):
+    return -1
+  else:
+    return 1
+  end
+end
+
+def ori_move(origin_pose,angle_pose):
+  global get_ori_p = p[origin_pose[0],origin_pose[1],origin_pose[2],angle_pose[3],angle_pose[4],angle_pose[5]]
+  movel(get_ori_p,a=0.8,v=0.4)
+end
+
+def ori_pose(origin_pose,angle_pose):
+  return p[origin_pose[0],origin_pose[1],origin_pose[2],angle_pose[3],angle_pose[4],angle_pose[5]]
+end
+
+def put_pose(origin_pose,put_index,put_value):
+  origin_pose[put_index]=put_value
+  return origin_pose
+end
+
+def push_pose(org_p,target_p,feature_p,index,dir_push = True):
+  diff_org = get_feature_pose(org_p,feature_p)
+  diff_tp = get_feature_pose(target_p,feature_p)
+  diff_v = p[0,0,0,0,0,0]
+  x_i = 0
+  while(x_i<3):
+    if(index==x_i):
+      if(dir_push):
+        diff_v[x_i] = diff_tp[x_i] - diff_org[x_i]
+      else:
+        diff_v[x_i] = diff_org[x_i] - diff_tp[x_i]
+      end
+    else:
+      diff_v[x_i] = 0
+    end
+    x_i = x_i + 1
+  end
+  return feature_offset(org_p,p[diff_v[0],diff_v[1],diff_v[2],0,0,0],feature_p)
+end
+
+def push_val(org_p,target_p,index):
+  x_i = 0
+  while(x_i<3):
+    if(index==x_i):
+      org_p[x_i] = target_p[x_i]
+    end
+    x_i = x_i + 1
+  end
+  return org_p
+end
+
+def copy_rot(org_p,tar):
+  return p[org_p[0],org_p[1],org_p[2],tar[3],tar[4],tar[5]]
+end
+
+def get_list_p(list,index,num):
+  get_p = list[index]
+  return get_p[num]
+end
+
+def set_pos_xyz(get_pos_h=p[0,0,0,0,0,0],set_pos_h=[0,0,0]):
+  if(set_pos_h[0] != 0):
+    get_pos_h[0] = set_pos_h[0]
+  end
+  if(set_pos_h[1] != 0):
+    get_pos_h[1] = set_pos_h[1]
+  end
+  if(set_pos_h[2] != 0):
+    get_pos_h[2] = set_pos_h[2]
+  end
+  return get_pos_h
+end
+
+def set_rot_rpy_deg(get_pos_h=p[0,0,0,0,0,0],set_rot_h=[0,0,0]):
+  cal_p_rpy = rotvec2rpy([get_pos_h[3],get_pos_h[4],get_pos_h[5]])
+  if(set_rot_h[0] != 0):
+    cal_p_rpy[0] = d2r(set_rot_h[0])
+  end
+  if(set_rot_h[1] != 0):
+    cal_p_rpy[1] = d2r(set_rot_h[1])
+  end
+  if(set_rot_h[2] != 0):
+    cal_p_rpy[2] = d2r(set_rot_h[2])
+  end
+  cal_p = rpy2rotvec(cal_p_rpy)
+  get_pos_h[3] = cal_p[0] 
+  get_pos_h[4] = cal_p[1] 
+  get_pos_h[5] = cal_p[2]
+  return get_pos_h 
+end
+# 

@@ -1,0 +1,255 @@
+#Function Related plane and math
+
+# get line distance without caring orientation
+def get_line_dist(get_wp1,get_wp2):
+  return sqrt((get_wp2[0]-get_wp1[0])*(get_wp2[0]-get_wp1[0])+(get_wp2[1]-get_wp1[1])*(get_wp2[1]-get_wp1[1])+(get_wp2[2]-get_wp1[2])*(get_wp2[2]-get_wp1[2]))
+end
+
+def get_feature_plane_xy(p1, p2, p3):
+    # Calculate direction vectors
+    d12 = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]]  # X direction
+    d13 = [p3[0] - p1[0], p3[1] - p1[1], p3[2] - p1[2]]  # Y direction
+
+    # Cross product to get perpendicular vector for the Z axis
+    dz = cross_product(d12, d13)
+
+    # Normalize vectors to get unit direction vectors
+    ux = [d12[0] / norm(d12), d12[1] / norm(d12), d12[2] / norm(d12)]
+    uy = [d13[0] / norm(d13), d13[1] / norm(d13), d13[2] / norm(d13)]
+    uz = [dz[0] / norm(dz), dz[1] / norm(dz), dz[2] / norm(dz)]
+
+    # Construct rotation matrix
+    rotmat = [ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2]]
+
+    # Convert rotation matrix to rotation vector
+    rotvec = rotmat2rotvec(rotmat)
+
+    # Define feature plane with origin at p1
+    feature_plane = p[p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2]]
+
+    return feature_plane
+end
+
+
+def get_feature_plane_yz(p1, p2, p3):
+    # Calculate direction vectors
+    d12 = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]]  # Y direction
+    d13 = [p3[0] - p1[0], p3[1] - p1[1], p3[2] - p1[2]]  # Z direction
+
+    # Cross product to get perpendicular vector for the X axis
+    global dx = cross_product(d12, d13)  # Correct order to generate X from Y and Z
+
+    # Normalize vectors to get unit direction vectors
+    global uy = [d12[0] / norm(d12), d12[1] / norm(d12), d12[2] / norm(d12)]
+    global uz = [d13[0] / norm(d13), d13[1] / norm(d13), d13[2] / norm(d13)]
+    global ux = [dx[0] / norm(dx), dx[1] / norm(dx), dx[2] / norm(dx)]
+
+    # Construct rotation matrix
+    rotmat = [ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2]]
+
+    # Convert rotation matrix to rotation vector
+    rotvec = rotmat2rotvec(rotmat)
+
+    # Define feature plane with origin at p1
+    feature_plane = p[p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2]]
+
+    return feature_plane
+end
+
+def get_feature_plane_xz(p1, p2, p3):
+    # Calculate direction vectors
+    d12 = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]]  # X direction
+    d13 = [p3[0] - p1[0], p3[1] - p1[1], p3[2] - p1[2]]  # Z direction
+
+    # Cross product to get perpendicular vector for the Y axis
+    dy = cross_product(d13, d12)
+
+    # Normalize vectors to get unit direction vectors
+    ux = [d12[0] / norm(d12), d12[1] / norm(d12), d12[2] / norm(d12)]
+    uz = [d13[0] / norm(d13), d13[1] / norm(d13), d13[2] / norm(d13)]
+    uy = [dy[0] / norm(dy), dy[1] / norm(dy), dy[2] / norm(dy)]
+
+    # Construct rotation matrix
+    rotmat = [ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2]]
+
+    # Convert rotation matrix to rotation vector
+    rotvec = rotmat2rotvec(rotmat)
+
+    # Define feature plane with origin at p1
+    feature_plane = p[p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2]]
+
+    return feature_plane
+end
+
+
+#### ur_weaving_rev1 by Henry
+#  x_feature = pose_trans(N_Pose,pose_inv(p[0,0,x,0,0,0])
+def feature_offset(fun_pose,fun_offset,fun_plane=p[0,0,0,0,0,0]):
+  fun_p_feature = pose_trans ( pose_inv (fun_plane), fun_pose)
+  fun_offrot = rotvec2rpy([fun_p_feature[3],fun_p_feature[4],fun_p_feature[5]])
+  fun_offset = p[fun_offset[0],fun_offset[1],fun_offset[2],fun_offrot[0]+fun_offset[3],fun_offrot[1]+fun_offset[4],fun_offrot[2]+fun_offset[5]]
+  fun_offset_p = p[fun_offset[0],fun_offset[1],fun_offset[2],0,0,0]
+  fun_offrpy_rot = rpy2rotvec([fun_offset[3],fun_offset[4],fun_offset[5]])
+  fun_offset_rot = p[0,0,0,fun_offrpy_rot[0],fun_offrpy_rot[1],fun_offrpy_rot[2]]
+  fun_cal_p = pose_trans(fun_plane,pose_trans(fun_offset_p,fun_p_feature))
+  fun_cal_rot = pose_trans(fun_plane,fun_offset_rot)
+  result_cal = p[fun_cal_p[0],fun_cal_p[1],fun_cal_p[2],fun_cal_rot[3],fun_cal_rot[4],fun_cal_rot[5]]
+  return result_cal
+end
+
+## same as changing feature in Move command
+## Set offset into Plane and move position by it 
+def plane_offset(fun_pose,p_offset,fun_plane=p[0,0,0,0,0,0]):
+  fun_p_feature = pose_trans ( pose_inv (fun_plane), fun_pose)
+  fun_plane = pose_trans(fun_plane,p[p_offset[0],p_offset[1],p_offset[2],0,0,0])
+  fun_p_result = pose_trans(pose_trans(fun_plane,p[0,0,0,p_offset[3],p_offset[4],p_offset[5]]),fun_p_feature)
+  return fun_p_result
+end
+
+#  convert from rotation matrix to rotation vector
+####
+
+def max_zero(value):
+  if (value < 0):
+    return 0
+  else:
+    return value
+  end
+end
+def rotmat2rotvec(rotmat):
+    # array to matrix
+    r11 = rotmat[0]
+    r21 = rotmat[1]
+    r31 = rotmat[2]
+    r12 = rotmat[3]
+    r22 = rotmat[4]
+    r32 = rotmat[5]
+    r13 = rotmat[6]
+    r23 = rotmat[7]
+    r33 = rotmat[8]
+
+    # Calculate the trace of the rotation matrix
+    trace = r11 + r22 + r33
+    global theta = acos((trace - 1) / 2)
+
+    if norm(trace - 3) < 0.0001:  # Handling the identity matrix case explicitly
+        # No rotation
+        rot_ux = 0
+        rot_uy = 0
+        rot_uz = 0
+    elif (theta > d2r(179.99)) or (theta < d2r(-179.99)):
+        # Near 180 degrees
+        theta = d2r(180)
+        rot_ux = sqrt(max_zero((r11+1)/2))
+        rot_uy = sqrt(max_zero((r22+1)/2))
+        rot_uz = sqrt(max_zero((r33+1)/2))
+        if r21 < 0:
+          rot_uy = -rot_uy
+        end
+        if r31 < 0:
+          rot_uz = -rot_uz
+        end
+    else:
+        # Normal case
+        sth = sin(theta)
+        rot_ux = (r32-r23)/(2*sth)
+        rot_uy = (r13-r31)/(2*sth)
+        rot_uz = (r21-r12)/(2*sth)
+    end
+
+    global rotvec = [(theta*rot_ux), (theta*rot_uy), (theta*rot_uz)]
+
+    return rotvec
+end
+
+
+
+# cross product of two vectors u and v
+####
+def cross_product(u, v):
+  u1 = u[0]
+  u2 = u[1]
+  u3 = u[2]
+  v1 = v[0]
+  v2 = v[1]
+  v3 = v[2]
+  
+  s = [ (u2*v3-u3*v2), (u3*v1-u1*v3), (u1*v2-u2*v1) ]
+  
+  return s
+end
+####
+
+def get_feature_line(p1, p2):
+    # Calculate the Y direction vector
+    uy = [p2[0] - p1[0], p2[1] - p1[1], p2[2] - p1[2]]
+    norm_uy = norm(uy)
+    uy = [uy[0] / norm_uy, uy[1] / norm_uy, uy[2] / norm_uy]
+
+    # Generate a non-collinear vector for Z-axis computation
+    # We can take the cross product with a unit vector along one of the axes
+    # Generally, cross product with the simplest basis vector not aligned with uy will suffice
+    if norm(uy[0]) < norm(uy[1]) and norm(uy[0]) < norm(uy[2]):
+        temp_vector = [1, 0, 0]  # Use X basis if Y is not predominantly in X
+    elif norm(uy[1]) < norm(uy[2]):
+        temp_vector = [0, 1, 0]  # Use Y basis if Y is not predominantly in Y
+    else:
+        temp_vector = [0, 0, 1]  # Use Z basis otherwise
+    end
+    # Calculate the X direction vector using cross product of uy and temp_vector
+    ux = cross_product(uy, temp_vector)
+    norm_ux = norm(ux)
+    ux = [ux[0] / norm_ux, ux[1] / norm_ux, ux[2] / norm_ux]
+
+    # Calculate the Z direction vector using cross product of ux and uy
+    uz = cross_product(ux, uy)
+    norm_uz = norm(uz)
+    uz = [uz[0] / norm_uz, uz[1] / norm_uz, uz[2] / norm_uz]
+
+    rotmat = [ ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2] ]
+    rotvec = rotmat2rotvec(rotmat)
+    feature_plane = p[ p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2] ]
+
+    # Return the coordinate system
+    return feature_plane
+end
+
+# def get_feature_Line(p1, p2):
+#   p3 = pose_trans(p1,p[0,0,0.01,0,0,0])
+#   d1 = [ p3[0]-p1[0], p3[1]-p1[1], p3[2]-p1[2] ]
+#   d2 = [ p2[0]-p1[0], p2[1]-p1[1], p2[2]-p1[2] ]
+#   dx = cross_product(d1, d2)
+#   temp = norm(d2)
+#   uy = [ d2[0]/temp, d2[1]/temp, d2[2]/temp ]
+#   temp = norm(dx)
+#   ux = [ dx[0]/temp, dx[1]/temp, dx[2]/temp ]
+#   uz = cross_product(ux, uy)
+#   rotmat = [ ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2] ]
+#   rotvec = rotmat2rotvec(rotmat)
+#   feature_plane = p[ p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2] ]
+
+#   return feature_plane
+# end
+
+
+def get_feature_Line_yx(p1, p2):
+  p3 = pose_add(p1,p[-point_dist(p1,p2),0,0,0,0,0])
+  feature_plane = get_feature_plane_xy(p1,p3,p2)
+  return feature_plane
+end
+
+def get_feature_Line_yz(p1, p2):
+  p3 = pose_add(p1,p[0,0,point_dist(p1,p2),0,0,0])
+  feature_plane = get_feature_plane_yz(p1,p2,p3)
+  return feature_plane
+end
+
+def get_feature_pose(fun_pose,fun_plane=p[0,0,0,0,0,0]):
+  fun_p_feature = pose_trans ( pose_inv (fun_plane), fun_pose)
+  return fun_p_feature
+end
+
+def get_base_pose(fun_p_feature,fun_plane=p[0,0,0,0,0,0]):
+  fun_pose = pose_trans ( fun_plane, fun_p_feature)
+  return fun_pose
+end

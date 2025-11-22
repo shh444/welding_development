@@ -1,0 +1,1671 @@
+def example():
+  set_standard_analog_input_domain(0, 1)
+  set_standard_analog_input_domain(1, 1)
+  set_tool_analog_input_domain(0, 1)
+  set_tool_analog_input_domain(1, 1)
+  set_analog_outputdomain(0, 1)
+  set_analog_outputdomain(1, 1)
+  set_input_actions_to_default()
+  step_count_3058ba88_3e26_483a_a710_7f41cd0151e4 = 0.0
+  thread Step_Counter_Thread_edfb0f7a_39d8_48a8_8a4f_69ea884bf422():
+    while (True):
+      step_count_3058ba88_3e26_483a_a710_7f41cd0151e4 = step_count_3058ba88_3e26_483a_a710_7f41cd0151e4 + 1.0
+      sync()
+    end
+  end
+  run Step_Counter_Thread_edfb0f7a_39d8_48a8_8a4f_69ea884bf422()
+  set_gravity([0.0, 0.0, 9.82])
+  set_safety_mode_transition_hardness(1)
+  set_tool_voltage(0)
+  set_tcp(p[0.0,-0.00183,0.42817,1.202,0.0,2.902])
+  set_payload(2.4, [-0.085, 0.00191, 0.125])
+  global Base=p[0.0,0.0,0.0,0.0,0.0,0.0]
+  $ 1 "BeforeStart"
+  $ 2 "Script: hyundaiWelding.script"
+  
+  ### SCRIPT START : Power Source Control - Hyundai Welding
+  
+  def pw_configured():
+  # Function Description: Modifies user-settable parameters.
+  # Parameter Description
+  #  ----- [0] isHicomm : Determines whether the welder will use Modbus TCP or analog/digital.
+    global isHicomm = True
+  end
+  pw_configured()
+  
+  def inv_inching(time = 0.3):
+  # Function Description: Reverse inching the wire backward for a specified duration.
+  # Parameter Description
+  #  ----- [0] time : Duration for the reverse inching action.
+  # Example inv_inching(2)
+    write_welder(2,True)
+    sleep(time)
+    write_welder(2,False)
+  end
+  
+  def read_welder(status):
+  # Function Description: Retrieves values from the welding machine.
+  # Parameter Description
+  #  ----- [0] status : Retrieves the status of the requested number.
+  # Example read_welder(4)
+    if(isHicomm):
+      return read_welder_hicomm(status)
+    else:
+      return read_welder_analog(status)
+    end
+  end
+  
+  def read_welder_hicomm(status):
+  # Function Description: Receives the requested status value from the welder by Modbus TCP.
+  # Parameter Description
+  #  ----- [0] status : Requested status value from the welder (4 - Stick, 5 - WCR).
+  # Example read_welder(4) but isHicomm = True
+    status_addr = [1,2,4,8,16,32,64,128]
+    global r_data = read_port_register(211)
+    global b_data = integer_to_binary_list(r_data)
+    if(status_addr[status]<=r_data):
+      return b_data[status]
+    else:
+      return False
+    end
+  end
+  
+  def read_welder_analog(status):
+  # Function Description: Receives the requested status value from the welder by Digital Input.
+  # Parameter Description
+  #  ----- [0] status : Requested status value from the welder (4 - Stick, 5 - WCR).
+  # Example read_welder(4) but isHicomm = False
+    status_addr = [6,6,6,6,1,0,6,6]
+    return get_standard_digital_in(status_addr[status])
+  end
+  
+  def read_welder_control(status):
+  # Function Description: Checks the welder control status.
+  # Parameter Description
+  #  ----- [0] status : Requests the status of the welder being controlled.
+  # Example read_welder_control(0)
+    if(isHicomm):
+      return read_welder_control_hicomm(status)
+    else:
+      return read_welder_control_analog(status)
+    end
+  end
+  
+  def read_welder_control_hicomm(status):
+  # Function Description: Checks the welder control status by modbus.
+  # Parameter Description
+  #  ----- [0] status : Requests the status of the welder being controlled. 0 - welding, 1 - inch, 2 - inverse inch, 3 - gas check, 4 - stick check, 6 - robot error
+  # Example read_welder_control(0) but isHicomm = True
+    status_addr = [1,2,4,8,16,32,64,128]
+    global r_data = read_port_register(202)
+    global b_data = integer_to_binary_list(r_data)
+    if(status_addr[status]<=r_data):
+      return b_data[status]
+    else:
+      return False
+    end
+  end
+  
+  def read_welder_control_analog(status):
+  # Function Description: Checks the welder control status by digital.
+  # Parameter Description
+  #  ----- [0] status : Requests the status of the welder being controlled. 0 - welding, 1 - inch, 2 - inverse inch, 3 - gas check, 4 - stick check, 6 - robot error
+  # Example read_welder_control(0) but isHicomm = False
+    status_addr = [0,1,2,3,4,5]
+    return get_standard_digital_out(status_addr[status])
+  end
+  
+  def write_welder(status,w_value):
+  # Function Description: Sends a control signal to the welder.
+  # Parameter Description
+  #  ----- [0] status : Status of the welder to be controlled.
+  #  ----- [1] w_value : Value of the welder to be controlled.
+  # Example write_welder(0,True)
+    if(isHicomm):
+      write_welder_hicomm(status,w_value)
+    else:
+      write_welder_analog(status,w_value)
+    end
+  end
+  
+  def write_welder_hicomm(status,w_value):
+  # Function Description: Sends a control signal to the welder by modbus tcp.
+  # Parameter Description
+  #  ----- [0] status : Status of the welder to be controlled. (0 - torch, 1 - inch, 2 - inverse inch, 3 - gas check, 4 - stick check, 6 - robot error)
+  #  ----- [1] w_value : Value of the welder to be controlled.
+  # Example write_welder(0,True) but isHicomm = True
+    status_addr = [1,2,4,8,16,64]
+    write_port_register(201,1)
+    if(w_value):
+      r_data = status_addr[status]
+    elif(w_value==False):
+      r_data = 0
+    end
+    write_port_register(202,r_data)
+    write_port_register(149,r_data)
+  end
+  
+  def write_welder_analog(status,w_value):
+  # Function Description: Sends a control signal to the welder by digital.
+  # Parameter Description
+  #  ----- [0] status : Status of the welder to be controlled. (0 - torch, 1 - inch, 2 - inverse inch, 3 - gas check, 4 - stick check, 6 - robot error)
+  #  ----- [1] w_value : Value of the welder to be controlled.
+  # Example write_welder(0,True) but isHicomm = False
+    status_addr = [0,1,2,3,4,5]
+    set_standard_digital_out(status_addr[status],w_value)
+  end
+  
+  def set_current_voltage(o_cur,o_vol):
+  # Function Description: Sets the voltage/current to the welder.
+  # Parameter Description
+  #  ----- [0] o_cur : Current value to set.
+  #  ----- [1] o_vol : Voltage value to set.
+  # Example set_current_voltage(24.5,180)
+    if(isHicomm):
+      set_current_voltage_hicomm(o_cur,o_vol)
+    else:
+      set_current_voltage_analog(o_cur,o_vol)
+    end
+  end
+  
+  def set_current_voltage_hicomm(o_cur,o_vol):
+  # Function Description: Sets the voltage/current to the welder by modbus TCP.
+  # Parameter Description
+  #  ----- [0] o_cur : Current value to set.
+  #  ----- [1] o_vol : Voltage value to set.
+  # Example set_current_voltage(24.5,180) but isHicomm = True
+      write_port_register(133,o_cur)
+      write_port_register(134,o_vol*10)
+  end
+  
+  def set_current_voltage_analog(o_cur,o_vol):
+  # Function Description: Sets the voltage/current to the welder by analog.
+  # Parameter Description
+  #  ----- [0] o_cur : Current value to set.
+  #  ----- [1] o_vol : Voltage value to set.
+  # Example set_current_voltage(24.5,180) but isHicomm = False
+      vol_an=((o_vol-14)/2.8)/10
+      amp_an=((o_cur-60)/44)/10
+      set_standard_analog_out(0,vol_an)
+      set_standard_analog_out(1,amp_an)
+  end
+  ### SCRIPT END : Power Source Control - Hyundai Welding
+  $ 3 "Script: mathnplane.script"
+  # get line distance without caring orientation
+  def get_line_dist(get_wp1,get_wp2):
+    return sqrt((get_wp2[0]-get_wp1[0])*(get_wp2[0]-get_wp1[0])+(get_wp2[1]-get_wp1[1])*(get_wp2[1]-get_wp1[1])+(get_wp2[2]-get_wp1[2])*(get_wp2[2]-get_wp1[2]))
+  end
+  
+  def get_feature_plane_xz(p1, p2, p3):
+  
+    # Step 1. Get the direction vectors
+    d12 = [ p2[0]-p1[0], p2[1]-p1[1], p2[2]-p1[2] ]
+    d13 = [ p3[0]-p1[0], p3[1]-p1[1], p3[2]-p1[2] ]
+  
+    # Step 2. Get the direction vector of Z axis by cross product of d12 and d13
+    dy = cross_product(d13, d12)
+  
+    # Step 3. Get the X and Z unit direction vectors by normalizing d12 and dz
+    temp = norm(d12)
+    ux = [ d12[0]/temp, d12[1]/temp, d12[2]/temp ]
+    temp = norm(dy)
+    uy = [ dy[0]/temp, dy[1]/temp, dy[2]/temp ]
+  
+    # Step 4. Get Y unit direction vector by cross product of uz and ux
+    uz = cross_product(ux, uy)
+  
+    # Step 5. Get the rotation matrix from the unit direction vectors
+    rotmat = [ ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2] ]
+  
+    # Step 6. Get the rotation vector from the rotation matrix
+    rotvec = rotmat2rotvec(rotmat)
+  
+    # Step 7. Get the feature plane with the origin at p1 and the frame achieved at step 6
+    feature_plane = p[ p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2] ]
+  
+    return feature_plane
+  end
+  
+  def get_feature_plane_yz(p1, p2, p3):
+  
+    # Step 1. Get the direction vectors
+    d12 = [ p2[0]-p1[0], p2[1]-p1[1], p2[2]-p1[2] ]
+    d13 = [ p3[0]-p1[0], p3[1]-p1[1], p3[2]-p1[2] ]
+  
+    # Step 2. Get the direction vector of Z axis by cross product of d12 and d13
+    dx = cross_product(d12, d13)
+  
+    # Step 3. Get the X and Z unit direction vectors by normalizing d12 and dz
+    temp = norm(d12)
+    uy = [ d12[0]/temp, d12[1]/temp, d12[2]/temp ]
+    temp = norm(dx)
+    ux = [ dx[0]/temp, dx[1]/temp, dx[2]/temp ]
+  
+    # Step 4. Get Y unit direction vector by cross product of uz and ux
+    uz = cross_product(ux, uy)
+  
+    # Step 5. Get the rotation matrix from the unit direction vectors
+    rotmat = [ ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2] ]
+  
+    # Step 6. Get the rotation vector from the rotation matrix
+    rotvec = rotmat2rotvec(rotmat)
+  
+    # Step 7. Get the feature plane with the origin at p1 and the frame achieved at step 6
+    feature_plane = p[ p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2] ]
+  
+    return feature_plane
+  end
+  
+  def get_feature_plane_xy(p1, p2, p3):
+  
+    # Step 1. Get the direction vectors
+    d12 = [ p2[0]-p1[0], p2[1]-p1[1], p2[2]-p1[2] ]
+    d13 = [ p3[0]-p1[0], p3[1]-p1[1], p3[2]-p1[2] ]
+  
+    # Step 2. Get the direction vector of Z axis by cross product of d12 and d13
+    dz = cross_product(d12, d13)
+  
+    # Step 3. Get the X and Z unit direction vectors by normalizing d12 and dz
+    temp = norm(d12)
+    ux = [ d12[0]/temp, d12[1]/temp, d12[2]/temp ]
+    temp = norm(dz)
+    uz = [ dz[0]/temp, dz[1]/temp, dz[2]/temp ]
+  
+    # Step 4. Get Y unit direction vector by cross product of uz and ux
+    uy = cross_product(uz, ux)
+  
+    # Step 5. Get the rotation matrix from the unit direction vectors
+    rotmat = [ ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2] ]
+  
+    # Step 6. Get the rotation vector from the rotation matrix
+    rotvec = rotmat2rotvec(rotmat)
+  
+    # Step 7. Get the feature plane with the origin at p1 and the frame achieved at step 6
+    feature_plane = p[ p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2] ]
+  
+    return feature_plane
+  end
+  
+  #### ur_weaving_rev1 by Henry
+  #  x_feature = pose_trans(N_Pose,pose_inv(p[0,0,x,0,0,0])
+  def feature_offset(fun_pose,fun_offset,fun_plane=p[0,0,0,0,0,0]):
+    fun_p_feature = pose_trans ( pose_inv (fun_plane), fun_pose)
+    fun_offrot = rotvec2rpy([fun_p_feature[3],fun_p_feature[4],fun_p_feature[5]])
+    fun_offset = p[fun_offset[0],fun_offset[1],fun_offset[2],fun_offrot[0]+fun_offset[3],fun_offrot[1]+fun_offset[4],fun_offrot[2]+fun_offset[5]]
+    fun_offset_p = p[fun_offset[0],fun_offset[1],fun_offset[2],0,0,0]
+    fun_offrpy_rot = rpy2rotvec([fun_offset[3],fun_offset[4],fun_offset[5]])
+    fun_offset_rot = p[0,0,0,fun_offrpy_rot[0],fun_offrpy_rot[1],fun_offrpy_rot[2]]
+    fun_cal_p = pose_trans(fun_plane,pose_trans(fun_offset_p,fun_p_feature))
+    fun_cal_rot = pose_trans(fun_plane,fun_offset_rot)
+    result_cal = p[fun_cal_p[0],fun_cal_p[1],fun_cal_p[2],fun_cal_rot[3],fun_cal_rot[4],fun_cal_rot[5]]
+    return result_cal
+  end
+  
+  ## same as changing feature in Move command
+  ## Set offset into Plane and move position by it
+  def plane_offset(fun_pose,p_offset,fun_plane=p[0,0,0,0,0,0]):
+    fun_p_feature = pose_trans ( pose_inv (fun_plane), fun_pose)
+    fun_plane = pose_trans(fun_plane,p[p_offset[0],p_offset[1],p_offset[2],0,0,0])
+    fun_p_result = pose_trans(pose_trans(fun_plane,p[0,0,0,p_offset[3],p_offset[4],p_offset[5]]),fun_p_feature)
+    return fun_p_result
+  end
+  
+  #  convert from rotation matrix to rotation vector
+  ####
+  def rotmat2rotvec(rotmat):
+  
+    # array to matrix
+    r11 = rotmat[0]
+    r21 = rotmat[1]
+    r31 = rotmat[2]
+    r12 = rotmat[3]
+    r22 = rotmat[4]
+    r32 = rotmat[5]
+    r13 = rotmat[6]
+    r23 = rotmat[7]
+    r33 = rotmat[8]
+  
+    # rotation matrix to rotation vector
+    theta = acos((r11+r22+r33-1)/2)
+    sth = sin(theta)
+  
+    if ( (theta > d2r(179.99)) or (theta < d2r(-179.99)) ):
+      theta = d2r(180)
+      if (r21 < 0):
+        if (r31 < 0):
+          ux = sqrt((r11+1)/2)
+          uy = -sqrt((r22+1)/2)
+          uz = -sqrt((r33+1)/2)
+        else:
+          ux = sqrt((r11+1)/2)
+          uy = -sqrt((r22+1)/2)
+          uz = sqrt((r33+1)/2)
+        end
+      else:
+        if (r31 < 0):
+          ux = sqrt((r11+1)/2)
+          uy = sqrt((r22+1)/2)
+          uz = -sqrt((r33+1)/2)
+        else:
+          ux = sqrt((r11+1)/2)
+          uy = sqrt((r22+1)/2)
+          uz = sqrt((r33+1)/2)
+        end
+      end
+    else:
+      ux = (r32-r23)/(2*sth)
+      uy = (r13-r31)/(2*sth)
+      uz = (r21-r12)/(2*sth)
+    end
+  
+    rotvec = [(theta*ux),(theta*uy),(theta*uz)]
+  
+    return rotvec
+  end
+  
+  # cross product of two vectors u and v
+  ####
+  def cross_product(u, v):
+  
+    u1 = u[0]
+    u2 = u[1]
+    u3 = u[2]
+    v1 = v[0]
+    v2 = v[1]
+    v3 = v[2]
+  
+    s = [ (u2*v3-u3*v2), (u3*v1-u1*v3), (u1*v2-u2*v1) ]
+  
+    return s
+  end
+  ####
+  def get_feature_Line(p1, p2):
+    p3 = pose_trans(p1,p[0,0,0.01,0,0,0])
+    d1 = [ p3[0]-p1[0], p3[1]-p1[1], p3[2]-p1[2] ]
+    d2 = [ p2[0]-p1[0], p2[1]-p1[1], p2[2]-p1[2] ]
+    dx = cross_product(d1, d2)
+    temp = norm(d2)
+    uy = [ d2[0]/temp, d2[1]/temp, d2[2]/temp ]
+    temp = norm(dx)
+    ux = [ dx[0]/temp, dx[1]/temp, dx[2]/temp ]
+    uz = cross_product(ux, uy)
+    rotmat = [ ux[0], ux[1], ux[2], uy[0], uy[1], uy[2], uz[0], uz[1], uz[2] ]
+    rotvec = rotmat2rotvec(rotmat)
+    feature_plane = p[ p1[0], p1[1], p1[2], rotvec[0], rotvec[1], rotvec[2] ]
+  
+    return feature_plane
+  end
+  
+  
+  def get_feature_Line_yx(p1, p2):
+    p3 = pose_add(p1,p[-point_dist(p1,p2),0,0,0,0,0])
+    feature_plane = get_feature_plane_xy(p1,p3,p2)
+    return feature_plane
+  end
+  
+  def get_feature_Line_yz(p1, p2):
+    p3 = pose_add(p1,p[0,0,point_dist(p1,p2),0,0,0])
+    feature_plane = get_feature_plane_yz(p1,p2,p3)
+    return feature_plane
+  end
+  
+  def get_feature_pose(fun_pose,fun_plane=p[0,0,0,0,0,0]):
+    fun_p_feature = pose_trans ( pose_inv (fun_plane), fun_pose)
+    return fun_p_feature
+  end
+  
+  def get_base_pose(fun_p_feature,fun_plane=p[0,0,0,0,0,0]):
+    fun_pose = pose_trans ( fun_plane, fun_p_feature)
+    return fun_pose
+  end
+  $ 4 "Script: motion.script"
+  #Function related with motion and pose calculation and welding Touch
+  
+  def touch_config():
+  # Function Description: touch by force torque sensor or wcr signal from power source
+  # Parameter Description
+  #  ----- [0] isTouchWCR : Touch by signal from power source
+    global isTouchWCR = True
+  end
+  touch_config()
+  
+  def contact_fun(feature, direction, position_distance,fun_speed=50,fun_acc=100,back_trig=False,back_dis=0,sens = 2):
+    if(isTouchWCR):
+      get_contact_p = contact_fun_wcr(feature,direction,position_distance,fun_speed,fun_acc,back_trig,back_dis,sens)
+    else:
+      get_contact_p = contact_fun_sens(feature,direction,position_distance,fun_speed,fun_acc,back_trig,back_dis,sens)
+    end
+    return get_contact_p
+  end
+  
+  def contact_fun_sens(feature, direction, position_distance,fun_speed=50,fun_acc=100,back_trig=False,back_dis=0,sens = 2):
+    global move_flag=0
+    global g_f = feature
+    global g_d= direction
+    global g_pd = position_distance/1000
+    global g_ac = fun_acc/1000
+    global g_sp = fun_speed/1000
+    global force_T = p[0,0,0,0,0,0]
+    global force_T_all = force()
+    global contact_back_p = p[0,0,0,0,0,0]
+    global touch_begin = get_actual_tcp_pose()
+    global contact_trig = False
+  
+    thread fun_thread_contact():
+      enter_critical
+      move_flag = 1
+      local towardsPos=calculate_p(g_f, g_d, g_pd)
+      global tp = towardsPos
+      movel(towardsPos, a=g_ac, v=g_sp)
+      move_flag = 2
+      exit_critical
+    end
+  
+    thread tool_contact_thread():
+      while(True):
+        global force_torque = get_tcp_force()
+        force_B = p[ force_torque[0], force_torque[1], force_torque[2], 0, 0, 0 ]
+        torque_B = p[ force_torque[3], force_torque[4], force_torque[5], 0, 0, 0 ]
+        tcp = get_actual_tcp_pose()
+        rotation_BT = p[ 0, 0, 0, tcp[3], tcp[4], tcp[5] ]
+        if(norm(force_T[2])>4):
+          global contact_back_p = get_actual_tcp_pose()
+          contact_trig = True
+        else:
+          contact_trig = False
+        end
+        force_T = pose_trans( pose_inv(rotation_BT), force_B )
+        torque_T = pose_trans( pose_inv(rotation_BT), torque_B )
+        force_torque_T = p[ force_T[0], force_T[1], force_T[2], torque_T[0], torque_T[1], torque_T[2] ]
+        sync()
+      end
+    end
+    while(is_steady()==False):
+      sync()
+    end
+    zero_ftsensor()
+    move_thread_han5 = run fun_thread_contact()
+    contact_thread_han5 = run tool_contact_thread()
+  
+    while (True):
+      if (norm(force_T[2]) > sens and contact_back_p != p[0,0,0,0,0,0]):
+        kill move_thread_han5
+        kill contact_thread_han5
+        global get_contact_p = get_actual_tcp_pose()
+        stopl(3.0)
+        if (back_trig==True):
+          contact_back_p = feature_offset(contact_back_p,p[g_d[0]*back_dis/1000,g_d[1]*back_dis/1000,g_d[2]*back_dis/1000,0,0,0],feature)
+          movel(contact_back_p, a=3, v=0.1)
+        end
+        break
+      end
+      # dist exceed error
+      # if (point_dist(touch_begin,contact_back_p)>0.15 and contact_back_p != p[0,0,0,0,0,0]):
+      #   write_port_register(142,121)
+      #   halt
+      # end
+      sync()
+    end
+    return contact_back_p
+  end
+  
+  def contact_fun_wcr(feature, direction, position_distance,fun_speed=50,fun_acc=100,back_trig=False,back_dis=0,sens = 2):
+    global move_flag=0
+    global g_f = feature
+    global g_d= direction
+    global g_pd = position_distance/1000
+    global g_ac = fun_acc/1000
+    global g_sp = fun_speed/1000
+    global contact_back_p = p[0,0,0,0,0,0]
+    global contact_trig = False
+    global touch_begin = get_actual_tcp_pose()
+  
+    thread fun_thread_contactw():
+      enter_critical
+      move_flag = 1
+      local towardsPos=calculate_p(g_f, g_d, g_pd)
+      global tp = towardsPos
+      movel(towardsPos, a=g_ac, v=g_sp)
+      move_flag = 2
+      exit_critical
+    end
+    write_welder(4,True)
+    write_port_register(211,0)
+    sleep(0.05)
+    get_stick = read_welder(4)
+    sleep(0.05)
+    move_thread_hanw = run fun_thread_contactw()
+    while (True):
+      global contact_back_p = get_actual_tcp_pose()
+      global get_stick = read_welder(4)
+      global get_stick_out = read_welder_control(4)
+      if(get_stick_out==False):
+        write_welder(4,True)
+      end
+      if(isHicomm):
+        touch_onoff=read_welder(4)
+      else:
+        touch_onoff = get_standard_digital_in(1)
+      end
+      if (touch_onoff):
+        kill move_thread_hanw
+        stopj(8.0)
+        if (back_trig==True):
+          back_p = feature_offset(get_actual_tcp_pose(),p[g_d[0]*back_dis/1000,g_d[1]*back_dis/1000,g_d[2]*back_dis/1000,0,0,0],feature)
+          movel(back_p, a=0.05, v=0.02)
+        end
+        break
+      end
+      # dist exceed error
+      # if (point_dist(touch_begin,contact_back_p)>0.15 and contact_back_p != p[0,0,0,0,0,0]):
+      #   write_port_register(142,121)
+      #   halt
+      # end
+      sync()
+    end
+    return contact_back_p
+  end
+  
+  def touch_fun2(left_dir = True,touch_sens=2):
+    x_dis = 20
+    next_distance = 20
+    if(left_dir):
+      l_dir = -1
+    else:
+      l_dir = +1
+    end
+    while(not(is_steady())):
+      sync()
+    end
+    write_port_register(211,0)
+    get_stick = read_welder(4)
+    if(get_stick==False):
+      write_welder(4,True)
+    end
+    sleep(0.1)
+    get_y_1=contact_fun(p[0,0,0,0,0,0],[1,0,0],10000,15,15,  False  ,0,touch_sens)
+    direction(p[0,0,0,0,0,0],[-0.5,0,0],x_dis,180,200)
+    direction(p[0,0,0,0,0,0],[0,1 * l_dir,0],x_dis,180,200)
+    get_y_2=contact_fun(p[0,0,0,0,0,0],[1,0,0],10000,15,15,  False  ,0,touch_sens)
+    direction(p[0,0,0,0,0,0],[-1,0,0],next_distance,180,200)
+  
+    get_z_1=contact_fun(p[0,0,0,0,0,0],[0,-1 * l_dir,0],10000,15,15,  False  ,0,touch_sens)
+    direction(p[0,0,0,0,0,0],[0,0.5 * l_dir,0],x_dis,180,200)
+    direction(p[0,0,0,0,0,0],[-1,0,0],x_dis,180,200)
+    get_z_2=contact_fun(p[0,0,0,0,0,0],[0,-1 * l_dir,0],10000,15,15,  False  ,0,touch_sens)
+  
+    write_welder(4,False)
+    if(left_dir):
+      result_p = touch_4p_get_middle(get_y_1,get_y_2,get_z_1,get_z_2,left_dir)
+    else:
+      result_p = touch_4p_get_middle(get_y_1,get_y_2,get_z_1,get_z_2,left_dir)
+    end
+  
+    return result_p
+  end
+  
+  def touch_fun_2f(left_dir = True,touch_sens=2):
+    x_dis = 10
+    next_distance = 20
+  
+    if(left_dir):
+      l_dir = -1
+    else:
+      l_dir = +1
+    end
+    while(not(is_steady())):
+      sync()
+    end
+    write_port_register(211,0)
+    get_stick = read_welder(4)
+    if(get_stick==False):
+      write_welder(4,True)
+    end
+    sleep(0.1)
+    global get_y_1=contact_fun(p[0,0,0,0,0,0],[1,0,0],10000,15,15,  False  ,0,touch_sens)
+    direction(p[0,0,0,0,0,0],[-0.5,0,0],x_dis,180,200)
+    direction(p[0,0,0,0,0,0],[0,0,-1],x_dis,180,200)
+    global get_y_2=contact_fun(p[0,0,0,0,0,0],[1,0,0],10000,15,15,  False  ,0,touch_sens)
+    direction(p[0,0,0,0,0,0],[-1,0,0],next_distance,180,200)
+  
+    global get_z_1=contact_fun(p[0,0,0,0,0,0],[0,0,-1],10000,15,15,  False  ,0,touch_sens)
+    direction(p[0,0,0,0,0,0],[0,0,0.5],x_dis,180,200)
+    direction(p[0,0,0,0,0,0],[-1,0,0],x_dis,180,200)
+    global get_z_2=contact_fun(p[0,0,0,0,0,0],[0,0,-1],10000,15,15,  False  ,0,touch_sens)
+    direction(p[0,0,0,0,0,0],[0,0,1],30,180,200)
+    write_welder(4,False)
+  
+    result_p = touch_4p_get_middle(get_z_1,get_z_2,get_y_2,get_y_1,left_dir)
+  
+    return result_p
+  end
+  
+  def touch_4p_get_middle(get_wpy1,get_wpy2,get_wpz1,get_wpz2,left_dir):
+    #get 4 points and return welding axis
+    if(left_dir):
+      dir_y = 1
+    else:
+      dir_y = -1
+    end
+  
+    feature_left = get_feature_Line_yz(get_wpy2,get_wpy1)
+    feature_right = get_feature_Line_yz(get_wpz2,get_wpz1)
+  
+    get_x_p = get_feature_pose(get_wpy1,feature_right)
+    cent_p = feature_offset(get_wpy1,p[0,dir_y*get_x_p[0],0,0,0,0],feature_left)
+    cent_p = p[cent_p[0],cent_p[1],cent_p[2],get_wpy1[3],get_wpy1[4],get_wpy1[5]]
+  
+    get_r_o = feature_offset(cent_p,p[0,-0.02,0,0,0,0],feature_right)
+    get_l_o = feature_offset(cent_p,p[0,-0.02,0,0,0,0],feature_left)
+  
+    middle_lr = interpolate_pose(get_r_o,get_l_o,0.5)
+  
+    yy_dir = get_feature_Line_yz(middle_lr,get_l_o)
+    zz_dir = get_feature_Line_yz(middle_lr,cent_p)
+    g_y_dir = feature_offset(middle_lr,p[0,dir_y*point_dist(middle_lr,cent_p),0,0,0,0],yy_dir)
+    g_z_dir = feature_offset(middle_lr,p[0,point_dist(middle_lr,cent_p),0,0,0,0],zz_dir)
+  
+    final_feature = get_feature_plane_yz(middle_lr,g_y_dir,g_z_dir)
+    get_result = p[cent_p[0],cent_p[1],cent_p[2],final_feature[3],final_feature[4],final_feature[5]]
+  
+    return get_result
+  end
+  
+  
+  def find_curved_end(p1, p2, p3, dist=0,left_dir=True,wall_pose=p[0,0,0,0,0,0]):
+    end_pose = interpolate_curved(p1,p2,p3,0)
+    end_pose_1 = interpolate_curved(p1,p2,p3,-0.002)
+    #0.01 움직일 때 거리
+    global diff_p_1 = (end_pose_1[1] - end_pose[1]) * 1000
+    #벽까지의 거리
+    if(wall_pose != p[0,0,0,0,0,0]):
+      global diff_p_w = (wall_pose[1] - end_pose[1]) * 1000
+    elif(dist!=0):
+      global diff_p_w = dist
+    else:
+      return p1
+    end
+    #필요 이동 거리
+    global diff_p_al = diff_p_w/diff_p_1 * -0.002
+    global diff_p_pos = interpolate_curved(p1,p2,p3,diff_p_al)
+    return diff_p_pos
+  end
+  
+  def interpolate_curved(p1, p2, p3, t):
+      L0 = (t-0.5)*(t-1)/(-0.5* -1)
+      L1 = (t-0)*(t-1)/(0.5*-0.5)
+      L2 = (t-0)*(t-0.5)/(1*0.5)
+  
+      x = L0*p1[0] + L1*p2[0] + L2*p3[0]
+      y = L0*p1[1] + L1*p2[1] + L2*p3[1]
+      z = L0*p1[2] + L1*p2[2] + L2*p3[2]
+  
+      return p[x, y, z,p1[3],p1[4],p1[5]]
+  end
+  
+  def calculate_p(feature, direction, position_distance):
+    local posDir=[direction[0], direction[1], direction[2]]
+    if (norm(posDir) < 1e-6):
+      return get_target_waypoint()
+    end
+    local direction_vector_normalized=posDir
+    local displacement_pose=p[direction_vector_normalized[0] * position_distance,direction_vector_normalized[1] * position_distance,direction_vector_normalized[2] * position_distance,0,0,0]
+    local wanted_displacement_in_base_frame=pose_sub(pose_trans(feature, displacement_pose), feature)
+    return pose_add(get_target_waypoint(), wanted_displacement_in_base_frame)
+  end
+  
+  def direction(feature, direction, position_distance,fun_speed=50,fun_acc=100):
+    global move_flag=0
+    global g_f = feature
+    global g_d= direction
+    global g_pd = position_distance/1000
+    global g_ac = fun_acc/1000
+    global g_sp = fun_speed/1000
+  
+    thread fun_thread_direction():
+      enter_critical
+  
+      move_flag = 1
+      local towardsPos=calculate_p(g_f, g_d, g_pd)
+      global tp = towardsPos
+      movel(towardsPos, a=g_ac, v=g_sp)
+      move_flag = 2
+      exit_critical
+    end
+    move_thread_dirr2 = run fun_thread_direction()
+    while (True):
+      sleep(1.0E-10)
+      if (move_flag > 1):
+        kill move_thread_dirr2
+        break
+      end
+      sync()
+    end
+  end
+  
+  def movel_singu(t_p,fun_speed=0.2,fun_acc=0.4,hard_mode=False):
+    global g_pp = t_p
+    global g_ac = fun_acc
+    global g_sp = fun_speed
+    move_flag = 0
+    singu_var = singularity(t_p,hard_mode)
+    if(singu_var==True):
+      move_flag = 1
+      return True
+    end
+    thread fun_thread_movelsingu():
+      enter_critical
+      move_flag = 1
+      movel(g_pp, a=g_ac, v=g_sp)
+      move_flag = 2
+      exit_critical
+    end
+  
+    move_thread_dirr = run fun_thread_movelsingu()
+    while(True):
+      sleep(1.0E-10)
+      if (move_flag > 1 or singularity(get_actual_tcp_pose(),hard_mode)):
+        kill move_thread_dirr
+        break
+      end
+      sync()
+    end
+    if(move_flag!=2):
+      stopj(3)
+      move_flag = 0
+      return True
+    else:
+      return False
+    end
+  end
+  
+  def direction_singu(feature, direction, position_distance,fun_speed=50,fun_acc=100,hard_mode=False):
+    global move_flag=0
+    global g_f = feature
+    global g_d= direction
+    global g_pd = position_distance/1000
+    global g_ac = fun_acc/1000
+    global g_sp = fun_speed/1000
+    global stepsToRetract = 0
+    singu_var = singularity(get_actual_tcp_pose(),hard_mode)
+    if(singu_var==True):
+      move_flag = 1
+      return True
+    end
+    thread fun_thread_sing():
+      enter_critical
+      move_flag = 1
+      local towardsPos=calculate_p(g_f, g_d, g_pd)
+      global tp = towardsPos
+      movel(towardsPos, a=g_ac, v=g_sp)
+      move_flag = 2
+      exit_critical
+    end
+    thread_han_sing = run fun_thread_sing()
+    while (True):
+      sleep(1.0E-10)
+      if (move_flag > 1 or singularity(get_actual_tcp_pose(),hard_mode)):
+        kill thread_han_sing
+        break
+      end
+      sync()
+    end
+    if(move_flag!=2):
+      stopj(3)
+      move_flag = 0
+      return True
+    else:
+      return False
+    end
+  end
+  
+  def singularity(target_pose,hard_mode=False):
+    if(hard_mode):
+      global angle_margin=15
+      global inner_UR3e=0.215
+      global outer_UR3e=0.5
+    else:
+      global angle_margin=8
+      global inner_UR3e=0.18
+      global outer_UR3e=0.56
+    end
+    global cj= get_actual_joint_positions()
+    global cp=get_actual_tool_flange_pose()
+    if (r2d(cj[4])>-angle_margin  and  r2d(cj[4]) <= angle_margin):
+      global msg="wirst singularity"
+      return True
+    else:
+      if (r2d(cj[4])>-angle_margin+180  and  r2d(cj[4])<angle_margin+180):
+        global msg="wirst singularity"
+        return True
+      end
+    end
+  
+    if (r2d(cj[2])>-angle_margin  and  r2d(cj[2]) <= angle_margin):
+      global msg="wirst singularity2"
+      return True
+    end
+    global distance_tool=sqrt(cp[0]*cp[0]+cp[1]*cp[1])
+    if (distance_tool<inner_UR3e):
+      global msg="inner singularity"
+      return True
+    end
+    global distance_tool=sqrt(cp[0]*cp[0]+cp[1]*cp[1]+cp[2]*cp[2])
+    if (distance_tool>outer_UR3e):
+      global msg="outer singularity"
+      return True
+    end
+    return False
+  end
+  
+  
+  def side_apply(apply_p,cent_line,side_t):
+    offset_v = p[0,side_t/1000,0,0,0,0]
+    if(cent_line==p[0,0,0,0,0,0]):
+      return_v = pose_add(apply_p,offset_v)
+    else:
+      return_v = feature_offset(apply_p,offset_v,cent_line)
+    end
+    return return_v
+  end
+  
+  def plus_minus(num):
+    if(num<0):
+      return -1
+    else:
+      return 1
+    end
+  end
+  
+  def ori_move(origin_pose,angle_pose):
+    global get_ori_p = p[origin_pose[0],origin_pose[1],origin_pose[2],angle_pose[3],angle_pose[4],angle_pose[5]]
+    movel(get_ori_p,a=0.8,v=0.4)
+  end
+  
+  def ori_pose(origin_pose,angle_pose):
+    return p[origin_pose[0],origin_pose[1],origin_pose[2],angle_pose[3],angle_pose[4],angle_pose[5]]
+  end
+  
+  def put_pose(origin_pose,put_index,put_value):
+    origin_pose[put_index]=put_value
+    return origin_pose
+  end
+  
+  def push_pose(org_p,target_p,feature_p,index,dir_push = True):
+    diff_org = get_feature_pose(org_p,feature_p)
+    diff_tp = get_feature_pose(target_p,feature_p)
+    diff_v = p[0,0,0,0,0,0]
+    x_i = 0
+    while(x_i<3):
+      if(index==x_i):
+        if(dir_push):
+          diff_v[x_i] = diff_tp[x_i] - diff_org[x_i]
+        else:
+          diff_v[x_i] = diff_org[x_i] - diff_tp[x_i]
+        end
+      else:
+        diff_v[x_i] = 0
+      end
+      x_i = x_i + 1
+    end
+    return feature_offset(org_p,p[diff_v[0],diff_v[1],diff_v[2],0,0,0],feature_p)
+  end
+  
+  def push_val(org_p,target_p,index):
+    x_i = 0
+    while(x_i<3):
+      if(index==x_i):
+        org_p[x_i] = target_p[x_i]
+      end
+      x_i = x_i + 1
+    end
+    return org_p
+  end
+  
+  def copy_rot(org_p,tar):
+    return p[org_p[0],org_p[1],org_p[2],tar[3],tar[4],tar[5]]
+  end
+  
+  def get_list_p(list,index,num):
+    get_p = list[index]
+    return get_p[num]
+  end
+  
+  def set_pos_xyz(get_pos_h=p[0,0,0,0,0,0],set_pos_h=[0,0,0]):
+    if(set_pos_h[0] != 0):
+      get_pos_h[0] = set_pos_h[0]
+    end
+    if(set_pos_h[1] != 0):
+      get_pos_h[1] = set_pos_h[1]
+    end
+    if(set_pos_h[2] != 0):
+      get_pos_h[2] = set_pos_h[2]
+    end
+    return get_pos_h
+  end
+  
+  def set_rot_rpy_deg(get_pos_h=p[0,0,0,0,0,0],set_rot_h=[0,0,0]):
+    cal_p_rpy = rotvec2rpy([get_pos_h[3],get_pos_h[4],get_pos_h[5]])
+    if(set_rot_h[0] != 0):
+      cal_p_rpy[0] = d2r(set_rot_h[0])
+    end
+    if(set_rot_h[1] != 0):
+      cal_p_rpy[1] = d2r(set_rot_h[1])
+    end
+    if(set_rot_h[2] != 0):
+      cal_p_rpy[2] = d2r(set_rot_h[2])
+    end
+    cal_p = rpy2rotvec(cal_p_rpy)
+    get_pos_h[3] = cal_p[0]
+    get_pos_h[4] = cal_p[1]
+    get_pos_h[5] = cal_p[2]
+    return get_pos_h
+  end
+  #
+  $ 5 "Script: welding.script"
+  # MADE BY HENRY SUNG IN KOREA
+  # hesu@universal-robots.com
+  # Dependancy script : mathnplane.script, motion.script, welding.script, hyundaiWelding.script
+  ## SAMPLE TCP : [-0.20933,-0.00334,0.38828,1.2485,0.0251,-2.8758], ROBODK_TOOL : -221.7, 0 , 401, -57.272,0, 158.6
+  ## SAMPLE PAYLOAD : 2.4, [-0.085,0.00191,0.125]
+  
+  def wd_configured():
+    # Function Description: Modifies user-settable parameters.
+    # Parameter Description
+    #  ----- [0] system_bus_ms : system bus time
+    # e-Series 2, CB-Seris 8
+    global system_bus_ms = 8
+    global record_multi = False
+  end
+  wd_configured()
+  
+  def wd_init():
+    global step_2f = 1
+    global counter_average_num = 0
+    global counter_average = 1
+    global cycle_number = 0
+    global cycle_done = False
+    global cycle1_plus = 0
+    global cycle1_minus = 0
+    global cycle1_middle = 0
+    global current_to_welding_m = read_port_register(133)
+    global voltage_to_welding_m = read_port_register(134)/10
+    global c_maxcut = current_to_welding_m*1.2
+    global c_mincut = current_to_welding_m*0.8
+    global v_maxcut = voltage_to_welding_m*1.2
+    global v_mincut = voltage_to_welding_m*0.8
+    global Standard_Arc_Current = current_to_welding_m
+    global Standard_Arc_voltage = voltage_to_welding_m
+    global FB_CURRENT_UR = 0
+    global FB_VOLTAGE_UR = 0
+    global wv_Line_Feature2 = p[0,0,0,0,0,0]
+    global one_cycle_p_count = 0
+    global one_cycle_m_count = 0
+    global one_cycle_p_accum = 0
+    global one_cycle_m_accum = 0
+    global cal_off_ang_rx = 0
+    global cal_off_ang_ry = 0
+    global Up = 0
+    global Ui = 0
+    global Pi_sum = 0
+    global Up_z = 0
+    global Ui_z = 0
+    global Pi_sum_z = 0
+    global peak_value = 0
+    global peak_value2 = 0
+    global ratio_t = 0
+    global welding_off_t = 55
+    global program_weld_on = False
+    global next_path_c = False
+    global dumy_p = p[0,0,0,0,0,0]
+    global move_p = [dumy_p,dumy_p,dumy_p,dumy_p]
+    global hicomm = True
+    global current_on = False
+    global arc_x_off=0
+    global arc_z_off=0
+    global Up = 0
+    global Ui = 0
+    global Up_z = 0
+    global Ui_z = 0
+    global ARC_T_ONOFF = False
+    global ARC_T_s_pose = p[0,0,0,0,0,0]
+    global ARC_T_e_pose = p[0,0,0,0,0,0]
+    global ARC_T_percent_m = 50
+    global ARC_T_percent_p = 50
+    global ARC_T_ratio = 0
+    global ARC_T_Plus = 1
+    global T1 = p[0,0,0,0,0,0]
+    global plus_alpha_x = 0
+    global plus_alpha_z = 0
+    global move_dis = 0
+    global every_four = 0
+    global moving_count_trig = False
+    global moving_count = 0
+    global list_num = 20
+    global Lmoving_current_20_p = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    global moving_current_accum_p = 0
+    global Lmoving_current_20_m = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    global moving_current_accum_m = 0
+    global Lmoving_voltage_20_p = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    global moving_voltage_accum_p = 0
+    global Lmoving_voltage_20_m = [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+    global moving_voltage_accum_m = 0
+    timer_counter = 0
+    global tri_count=0wv_wp1 = p[0,0,0,0,0,0]
+    dumy_p = p[0,0,0,0,0,0]
+    global background_cal = 0
+    global background_pose = [dumy_p,dumy_p,dumy_p,dumy_p]
+    global background_ready = 0
+    global timer_counter = 0
+    global timer_counting = False
+    global dist_enable = False
+    global wcr_counter = 0
+    global get_wcr = False
+    global arc_sens_onoff = 0
+    global weld_onoff = False
+    global x_offset_3=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    global x_offset_2=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    global x_offset_1=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    global z_offset_3=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    global z_offset_2=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    global z_offset_1=[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  
+  end
+  wd_init()
+  # SCRIPT START : Weaving
+  def set_wv_function(c_app_par,c_app_dis=20):
+    # Function Description: Other setting function for weaving
+    # Parameter Description
+    # ----- [0] c_app_par: indicating whether to use approach position [True,False]
+    # ----- [1] c_app_dis: distance for approach position [mm]
+    global wv_approach = c_app_par
+    global wv_approach_dis = c_app_dis
+    global wv_function_set = True
+  end
+  
+  def set_wv_arcsen(a_waste_cycle=0,a_arc_enable=0,a_p_gain_x=0,a_i_gain_x=0,a_p_gain_z=0,a_i_gain_z=0,a_z_standard=0,a_max_dis_x=0,a_max_step_x=0,a_max_dis_z=0,a_max_step_z=0,a_x_ecc=0,a_z_ecc=0,a_percent_arc=0,a_arc_type=0,a_peak_filter=20):
+    # Function description: Arc sensing related parameters
+    # Parameters:
+    # ----- [0] a_waste_cycle: Discard cycle
+    # ----- [1] a_arc_enable: Whether to use arc sensing
+    # ----- [2] a_p_gain_x: Arc sensing x - p gain
+    # ----- [3] a_i_gain_x: Arc sensing x - i gain
+    # ----- [4] a_p_gain_z: Arc sensing z - p gain
+    # ----- [5] a_i_gain_z: Arc sensing z - i gain
+    # ----- [6] a_z_standard: Arc sensing z standard value
+    # ----- [7] a_max_dis_x: Maximum movement amount of x
+    # ----- [8] a_max_step_x: Maximum movement amount of x in one step
+    # ----- [9] a_max_dis_z: Maximum movement amount of z
+    # ----- [10] a_max_step_z: Maximum movement amount of z in one step
+    # ----- [11] a_x_ecc: x Eccentricity
+    # ----- [12] a_z_ecc: Eccentricity of z
+    # ----- [13] a_percent_arc: Percentage of data collection at arc sensing peak
+    # ----- [14] a_arc_type: Arc sensing algorithm type (0-average, 1-moving average)
+    # ----- [15] a_peak_filter: Current maximum/minimum filter percentage
+    global wv_waste_cycle = a_waste_cycle
+    global wv_arc_enable = a_arc_enable
+    global wv_p_gain_x = a_p_gain_x
+    global wv_i_gain_x = a_i_gain_x
+    global wv_p_gain_z = a_p_gain_z
+    global wv_i_gain_z = a_i_gain_z
+    global wv_z_standard = a_z_standard
+    global wv_max_dis_x=a_max_dis_x
+    global wv_max_sg_x=a_max_step_x
+    global wv_max_dis_z=a_max_dis_z
+    global wv_max_sg_z=a_max_step_z
+    global wv_x_ecc=a_x_ecc
+    global wv_z_ecc=a_z_ecc
+    global wv_per_arc=a_percent_arc
+    global wv_arcsen_type=a_arc_type
+    global wv_peak_filter=a_peak_filter
+    global wv_arcsen_set = True
+  end
+  
+  def set_wv_offset(o_x_offset=0,o_z_offset=0,o_feature=p[0,0,0,0,0,0],o_tilt_deg=[0,0,0]):
+    # Function Description: Position offset related settings
+    # Parameter Description
+    # ----- [0] o_x_offset: x position offset
+    # ----- [1] o_z_offset: z position offset
+    # ----- [2] o_feature: offset coordinate system
+    # ----- [3] o_tilt_deg: tilt angle
+    global wv_x_offset = o_x_offset
+    global wv_z_offset = o_z_offset
+    global wv_off_feature = o_feature
+    global wv_tilt_deg = o_feature
+    global wv_offset_set = True
+  end
+  
+  def set_wv_welding(o_amp,o_freq,o_speed_cpm,o_dwell,o_cur,o_vol):
+    # Function Description: Configures welding parameter settings.
+    # Parameter Description
+    #  ----- [0] o_amp : Amplitude value to be set. [mm]
+    #  ----- [1] o_freq : Frequency value to be set. [Hz]
+    #  ----- [2] o_speed_cpm : Speed value to be set. [cpm]
+    #  ----- [3] o_dwell : Dwell time value to be set. [s,s,s,s]
+    #  ----- [4] o_cur : Current value to be set. [A]
+    #  ----- [5] o_vol : Voltage value to be set. [V]
+  	global wv_amplitude = o_amp
+  	global wv_frequency = o_freq
+  	global wv_speed_cpm = o_speed_cpm
+  	global wv_dwell = o_dwell
+  	set_current_voltage(o_cur,o_vol)
+    global wv_welding_set = True
+  end
+  
+  def set_wv_gap(g_amp,g_speed_cpm,g_freq):
+    # Function Description: Configures welding gap settings.
+    # Parameter Description
+    #  ----- [0] g_amp : Gap amplitude value to be set. [mm]
+    #  ----- [1] g_speed_cpm : Gap speed value to be set. [cpm]
+    #  ----- [2] g_freq : Gap frequency value to be set. [Hz]
+    global gap_amplitude = g_amp
+    global gap_speed_cpm = g_speed_cpm
+    global gap_frequency = g_freq
+  end
+  
+  def weaving_fc(welding_on):
+    if(wv_welding_set==False):
+      #please configure default parameter(set_wv_welding)
+      write_port_register(142,101)
+      halt
+    end
+    if(wv_offset_set==False):
+      # offset not using
+      set_wv_offset()
+    end
+    if(wv_arcsen_set==False):
+      # Arc sensing not using
+      set_wv_arcsen()
+    end
+    if(wv_function_set==False):
+      # other function not using
+      set_wv_function()
+    end
+  end
+  
+  def calc_wv_spd(i_amp,i_wv_wp_start,i_wv_wp_end,i_speed_cpm,i_freq,i_dwell):
+    # Function Description: Calculates the speed of the robot.
+    # Parameter Description
+    #  ----- [0] i_amp : Amplitude. [mm]
+    #  ----- [1] i_wv_wp_start : Weaving start position. p[0,0,0,0,0,0]
+    #  ----- [2] i_wv_wp_end : Weaving end position. p[0,0,0,0,0,0]
+    #  ----- [3] i_speed_cpm : Welding speed. [CPM]
+    #  ----- [4] i_freq : Frequency. [Hz]
+    #  ----- [5] i_dwell : Dwell time . [s,s,s,s]
+  
+    # y_radius of tri wave is i_amp (mm)
+    global y_radius = i_amp / 2
+    # get total line distance without rotation (mm)
+    global move_dis = point_dist(i_wv_wp_start,i_wv_wp_end)*1000
+    global move_dis_total = move_dis
+    #Circle_Speed=(a2_speed_cpm/6)*(a4_wv_frequency*(b3_wv_delay1+b4_wv_delay2+b5_wv_delay3+b6_wv_delay4)+1)*1.2
+    #cpm - cm per minute 1 cpm - 10mm per minute = 1/6mm per second = cpm * 1/6 mm/sec
+    # total running time (sec) - i_speed_cpm cpm.
+    global wv_times = move_dis/(i_speed_cpm/6)
+  
+    # wv tri total count (times) - speed and arrive right position is more important so floor hz
+    # dwell time 0.4 초면 1.4초당 3.3회를 해야 한다.
+    # total time 100초, delay 1초, hz5 - 2sec 5times. 100/5*2
+    global wv_total_hz = floor(wv_times/(1/i_freq+i_dwell[0]+i_dwell[1]+i_dwell[2]+i_dwell[3]))
+  
+    # wv tri_half total count (times)
+    global get_total = wv_total_hz*2
+    # wv step -> final value should be same with get_total
+  
+    # x radius of tri wave
+    global x_radius = (move_dis/wv_total_hz)
+    # single wave distance
+    wave_dis = sqrt((x_radius*x_radius)+(y_radius*y_radius))*4
+    # total robot distance
+    global total_dis = wv_total_hz * wave_dis
+    wv_times = wv_times - wv_total_hz * (i_dwell[0]+i_dwell[1]+i_dwell[2]+i_dwell[3])
+  
+    # robot speed distance/time = speed
+    global wv_system_speed = total_dis / (wv_times)
+    if(wv_times == 0 or i_speed_cpm == 0):
+    	#calculation error
+      write_port_register(142,111)
+      sleep(0.5)
+      halt
+    end
+    x_radius = x_radius / 1000
+    y_radius = y_radius / 1000
+    return wv_system_speed
+  end
+  # SCRIPT END : Weaving
+  
+  
+  # # THREAD START
+  # thread Arc_Thread():
+  #   while(True):
+  #     if(ARC_T_ONOFF):
+  #       #현재 이동할 거리
+  #       Arc_moving_dis = point_dist(ARC_T_s_pose,ARC_T_e_pose)
+  #       Arc_current_dis = point_dist(ARC_T_s_pose,get_actual_tcp_pose())
+  #       Arc_percent = Arc_current_dis/Arc_moving_dis*100
+  
+  #       center_p_c = get_feature_pose(get_actual_tcp_pose(),wv_Line_Feature2)
+  #       center_p_m = get_feature_pose(T1,wv_Line_Feature2)
+  #       write_output_float_register(30,center_p_c[1])
+  #       write_output_float_register(29,center_p_m[1])
+  
+  #       if(center_p_c[1] > center_p_m[1]):
+  #         ARC_T_Plus = 1
+  #       else: ARC_T_Plus
+  #         ARC_T_Plus = -1
+  #       end
+  
+  #       ############### ARC SENSING ##############################
+  #       ARC_T_percent_m=15
+  #       ARC_T_percent_p=15
+  #       if( Arc_percent > (100-ARC_T_percent_m) ):
+  #         peak_value=50
+  #       else:
+  #         peak_value=0
+  #       end
+  #       write_output_float_register(23,peak_value)
+  #       write_output_float_register(24,Arc_percent)
+  #       write_output_float_register(25,ARC_T_Plus)
+  #       sync()
+  #     end
+  #     sleep(0.01)
+  #   end
+  # end
+  
+  # thread CalThread():
+  #   while (True):
+  #     FB_CURRENT_UR = get_standard_analog_in(1)*100
+  #     #FB_CURRENT_UR = get_standard_analog_in(1)*125
+  #     FB_VOLTAGE_UR = get_standard_analog_in(0)*8
+  
+  #     write_output_float_register(2,FB_CURRENT_UR)
+  #     write_output_float_register(3,FB_VOLTAGE_UR)
+  #     write_port_register(131,FB_CURRENT_UR)
+  #     write_port_register(132,FB_VOLTAGE_UR*10)
+  
+  #     if(FB_CURRENT_UR>=c_maxcut and FB_CURRENT_UR>50):
+  #       FB_CURRENT_UR = c_maxcut
+  #     elif(FB_CURRENT_UR<=c_mincut and FB_CURRENT_UR>50):
+  #       FB_CURRENT_UR = c_mincut
+  #     end
+  
+  #     if(FB_CURRENT_UR>50):
+  #       if(current_on==False):
+  #         current_on=True
+  #       end
+  #       if(ARC_T_Plus==1):
+  #         if(peak_value==50):
+  #           if(moving_count_trig):
+  #             moving_voltage_accum_p = moving_voltage_accum_p - Lmoving_voltage_20_p[moving_count]
+  #             moving_current_accum_p = moving_current_accum_p - Lmoving_current_20_p[moving_count]
+  #           end
+  #           moving_voltage_accum_p = moving_voltage_accum_p + FB_VOLTAGE_UR
+  #           Lmoving_voltage_20_p[moving_count] = FB_VOLTAGE_UR
+  #           moving_current_accum_p = moving_current_accum_p + FB_CURRENT_UR
+  #           Lmoving_current_20_p[moving_count] = FB_CURRENT_UR
+  #           one_cycle_p_count = one_cycle_p_count + 1
+  #           one_cycle_p_accum = one_cycle_p_accum + FB_CURRENT_UR
+  #           moving_count = moving_count + 1
+  #         end
+  #       else:
+  #         if(peak_value==50):
+  #           if(moving_count_trig):
+  #             moving_voltage_accum_m = moving_voltage_accum_m - Lmoving_voltage_20_m[moving_count]
+  #             moving_current_accum_m = moving_current_accum_m - Lmoving_current_20_m[moving_count]
+  #           end
+  #           moving_voltage_accum_m = moving_voltage_accum_m + FB_VOLTAGE_UR
+  #           Lmoving_voltage_20_m[moving_count] = FB_VOLTAGE_UR
+  #           moving_current_accum_m = moving_current_accum_m + FB_CURRENT_UR
+  #           Lmoving_current_20_m[moving_count] = FB_CURRENT_UR
+  #           one_cycle_m_count = one_cycle_m_count + 1
+  #           one_cycle_m_accum = one_cycle_m_accum + FB_CURRENT_UR
+  #           moving_count = moving_count + 1
+  #         end
+  #       end
+  #       if(moving_count==list_num):
+  #         moving_count = 0
+  #         if(moving_count_trig==False):
+  #           moving_count_trig = True
+  #         end
+  #       end
+  #     end
+  
+  #     GCP_b = get_actual_tcp_pose()
+  #     GCP = get_feature_pose(get_actual_tcp_pose(),wv_Line_Feature2)
+  #     write_output_float_register(14,GCP[0]*1000)
+  #     write_output_float_register(15,GCP[1]*1000)
+  #     write_output_float_register(16,GCP[2]*1000)
+  
+  #     GJP = get_actual_joint_positions()
+  #     sleep(0.004)
+  #   end
+  # end
+  
+  # thread thread_timer():
+  #   error_time = 5
+  #   start_gas_time = 2
+  #   while (True):
+  #     if (timer_counting):
+  #       timer_counter = timer_counter + get_steptime()
+  #       write_output_float_register(0,timer_counter)
+  
+  #       get_wcr = read_welder(5)
+  #       weld_onoff = read_welder_control(0)
+  
+  #       welding_off_t = read_port_register(168)
+  #       if(get_wcr):
+  #         global arc_sens_onoff = 1
+  #       else:
+  #         global arc_sens_onoff = 0
+  #       end
+  #       if(get_wcr and welding_off_t == 2 and weld_onoff == True):
+  #         wcr_counter=0
+  #       elif(wcr_counter>(error_time+start_gas_time) and welding_off_t == 2 and weld_onoff == True):
+  #         write_port_register(202,0)
+  #         write_port_register(149,0)
+  #         write_welder(0,False)
+  #         set_standard_digital_out(0,False)
+  #         write_port_register(142,131)
+  #         sleep(0.5)
+  #         halt
+  #       elif(get_wcr == False and welding_off_t == 2 and weld_onoff == True):
+  #         wcr_counter = wcr_counter + get_steptime()
+  #       end
+  #     end
+  #     sync()
+  #   end
+  # end
+  
+  # thread thread_dist_rec():
+  #   global every_four = 0
+  #   global every_four_bak = 0
+  #   while (True):
+  #     if (dist_enable or record_multi):
+  #       global cur_p = get_feature_pose(get_actual_tcp_pose(),wv_Line_Feature2)
+  #       record_dis = 2.5
+  #       global every_four = floor(norm(cur_p[0]*1000)/record_dis)
+  #       if(every_four >= 278):
+  #         every_four = 278
+  #       end
+  #       if(every_four != every_four_bak):
+  #         if(record_multi):
+  #           if(step_2f==1 and x_offset_1[every_four] != 0):
+  #             global plus_alpha_x = x_offset_1[every_four]
+  #             global plus_alpha_z = z_offset_1[every_four]
+  #           elif(step_2f==2 and x_offset_2[every_four] != 0):
+  #             global plus_alpha_x = x_offset_2[every_four]
+  #             global plus_alpha_z = z_offset_2[every_four]
+  #           elif(step_2f==3 and x_offset_3[every_four] != 0):
+  #             global plus_alpha_x = x_offset_3[every_four]
+  #             global plus_alpha_z = z_offset_3[every_four]
+  #           end
+  #         else:
+  #           if(step_2f==1 and x_offset_1[every_four] == 0):
+  #             x_offset_1[every_four] = arc_x_off
+  #             z_offset_1[every_four] = arc_z_off
+  #           elif(step_2f==2 and x_offset_2[every_four] == 0):
+  #             x_offset_2[every_four] = arc_x_off
+  #             z_offset_2[every_four] = arc_z_off
+  #           elif(step_2f==3 and x_offset_3[every_four] == 0):
+  #             x_offset_3[every_four] = arc_x_off
+  #             z_offset_3[every_four] = arc_z_off
+  #           end
+  #         end
+  #         every_four_bak = every_four
+  #       end
+  #     end
+  #     sync()
+  #   end
+  # end
+  
+  # thread diff_Thread():
+  #   while (True):
+  #     if(background_cal==1):
+  #       background_cal = 0
+  #       if(th_arc_sen[0]==1 and weld_onoff == True ):
+  #         if(counter_average_num == squash_cycle * counter_average*2 and squash_cycle!=0 or tmp_squash_cycle<0):
+  #           counter_average_num = 0
+  #           if(squash_cycle!=0):
+  #             tmp_squash_cycle=0
+  #           end
+  #           if(th_ext_fun[2]==1):
+  #             #squash
+  #             squash_cycle = 0
+  #             w_voltage = th_ext_fun[0] #org vol
+  #             w_current = th_ext_fun[1] #org cur
+  #             set_current_voltage(w_current,w_voltage)
+  #             th_wv_weldpar[4] = wving_amplitude_bak
+  #             th_wv_weldpar[1] = cir_speed_org_bak
+  #             global wv_system_speed = calc_wv_spd(th_wv_weldpar[4],th_wv_wp1,th_wv_wp2,th_wv_weldpar[1],th_wv_weldpar[3],th_wving_delay)
+  #             global y_radius_bak = y_radius
+  #           end
+  #         end
+  
+  #         if(counter_average_num == (waste_cycle + squash_cycle)*counter_average*2 and waste_cycle != 0):
+  #           write_output_float_register(19,100)
+  #           counter_average_num = counter_average_num - waste_cycle
+  #           waste_cycle = 0
+  #           squash_cycle = 0
+  #           one_cycle_p_count = 0
+  #           one_cycle_m_count = 0
+  #           one_cycle_p_accum = 0
+  #           one_cycle_m_accum = 0
+  #           counter_average_num = 0
+  #         end
+  #         if( (counter_average_num >= (counter_average*2 + (waste_cycle+squash_cycle) * counter_average*2) ) and (one_cycle_p_count != 0) and (one_cycle_m_count != 0) ):
+  #           dist_enable = True
+  #           # ARC SENSING DATA
+  #           # 전류 평균
+  #           cycle1_plus = one_cycle_p_accum / one_cycle_p_count
+  #           cycle1_minus = one_cycle_m_accum / one_cycle_m_count
+  #           cycle1_middle = (cycle1_plus+cycle1_minus)/2
+  #           # 이동 평균선
+  #           cycle2_plus = moving_current_accum_p / list_num
+  #           cycle2_minus = moving_current_accum_m / list_num
+  #           cycle2_middle = (cycle2_plus+cycle2_minus)/2
+  #           # 에너지 이동 평균선
+  #           cycle3_plus = (moving_voltage_accum_p*moving_current_accum_p) / list_num
+  #           cycle3_minus = (moving_voltage_accum_m*moving_current_accum_m) / list_num
+  #           cycle3_middle = (cycle3_plus+cycle3_minus)/2
+  #           write_output_float_register(9,cycle1_middle)
+  #           write_output_float_register(6,cycle1_plus)
+  #           write_output_float_register(7,cycle1_minus)
+  
+  #           cycle_number = cycle_number + 1
+  #           # Z STANDARD
+  #           if(cycle_done == False):
+  #             if(th_arc_sen[5] != 0):
+  #               Standard_Arc_Current = th_arc_sen[5]
+  #             else:
+  #               Standard_Arc_Current = current_to_welding_m
+  #             end
+  #             write_output_float_register(8,Standard_Arc_Current)
+  #           end
+  #           if(cycle_number==4):
+  #             cycle_done = True
+  #           end
+  #           one_cycle_p_count = 0
+  #           one_cycle_m_count = 0
+  #           one_cycle_p_accum = 0
+  #           one_cycle_m_accum = 0
+  
+  #           # 데이터 축적
+  
+  #           # 용접 좌표계
+  #           # Y Plus - 우측 (2F 바닥)
+  #           # Y Minus - 좌측 (2F 벽)
+  #           # minus- sin_dir = 1, plus - sin_dir = -1
+  #           #---------------------------------------X offset --------------------------------------------
+  #           arc_sensing_diff = cycle1_plus - cycle1_minus
+  #           if(norm(arc_sensing_diff) > 0.2 and record_multi==False):
+  #             if(norm(arc_sensing_diff)>15):
+  #               p_gain_u = th_arc_sen[1] / 100 * 2
+  #               i_gain_u = th_arc_sen[2] / 1000 *4
+  #             elif(norm(arc_sensing_diff)>12):
+  #               p_gain_u = th_arc_sen[1] / 100 * 2
+  #               i_gain_u = th_arc_sen[2] / 1000 * 3
+  #             elif(norm(arc_sensing_diff)>7):
+  #               p_gain_u = th_arc_sen[1] / 100 * 1.5
+  #               i_gain_u = th_arc_sen[2] / 1000 * 3
+  #             elif(norm(arc_sensing_diff)>5):
+  #               p_gain_u = th_arc_sen[1] / 100 * 1
+  #               i_gain_u = th_arc_sen[2] / 1000 * 3
+  #             else:
+  #               p_gain_u = th_arc_sen[1] / 100 * 0.5
+  #               i_gain_u = th_arc_sen[2] / 1000 * 2
+  #             end
+  
+  #             Ts = 1/system_bus_ms
+  
+  #             arc_move = (arc_sensing_diff - th_wv_weldpar[8]) * p_gain_u
+  #             if(arc_move>2):
+  #               arc_move = 2
+  #             elif(arc_move< -2):
+  #               arc_move = -2
+  #             end
+  #             Up = Up + arc_move
+  
+  #             Ui = Ui + arc_sensing_diff * i_gain_u * Ts
+  #             Pi_sum = Up + Ui
+  
+  #             global arc_x_off = Pi_sum * arc_sens_onoff
+  
+  #             write_output_float_register(10,Up)
+  #             write_output_float_register(11,Ui)
+  
+  #           end
+  #           #---------------------------------------Z offset --------------------------------------------
+  #           arc_sensing_diff_z = Standard_Arc_Current-cycle1_middle
+  #           # if(norm(arc_sensing_diff_z) > 0.2 and record_multi==False):
+  #           if(norm(arc_sensing_diff_z) > 0.2):
+  #             if(norm(arc_sensing_diff_z)>15):
+  #               p_gain_u_z = th_arc_sen[3] / 100 * 1.0
+  #               i_gain_u_z = th_arc_sen[4] / 1000 * 2 #0.018
+  #             elif(norm(arc_sensing_diff_z)>10):
+  #               p_gain_u_z = th_arc_sen[3] / 100 * 0.8
+  #               i_gain_u_z = th_arc_sen[4] / 1000 * 1.2 #0.008
+  #             elif(norm(arc_sensing_diff_z)>5):
+  #               p_gain_u_z = th_arc_sen[3] / 100 * 0.5
+  #               i_gain_u_z = th_arc_sen[4] / 1000 * 1.2 #0.008
+  #             else:
+  #               p_gain_u_z = th_arc_sen[3] / 100 *0.3
+  #               i_gain_u_z = th_arc_sen[4] / 1000 *1#0.004
+  #             end
+  
+  #             Ts = 1/system_bus_ms
+  
+  #             arc_move_z = (arc_sensing_diff_z+0) * p_gain_u_z
+  #             if(arc_move_z > 2):
+  #               arc_move_z = 2
+  #             elif(arc_move_z < -2):
+  #               arc_move_z = -2
+  #             end
+  #             Up_z = Up_z + arc_move_z
+  #             Ui_z = Ui_z + arc_sensing_diff_z * i_gain_u_z * Ts
+  #             #
+  
+  #             Pi_sum_z = Up_z + Ui_z
+  #             global arc_z_off = Pi_sum_z *arc_sens_onoff
+  #             write_output_float_register(12,Up_z)
+  #             write_output_float_register(13,Ui_z)
+  #             end
+  #             counter_average_num = 0
+  #           end
+  #         end
+  #         counter_average_num = counter_average_num + 1
+  #         sync()
+  #       end
+  
+  #       T1 = interpolate_pose(th_wv_wp1,th_wv_wp2,ratio_t)
+  #       get_angle_rx = 0
+  #       get_angle_ry = 0
+  #       # global get_angle_rx = welding_angle_cal_2f(T1[1],th_tilt_deg,vir_v,cal_off_ang_rx)
+  #       # global get_angle_ry = welding_angle_cal_3f(T1[2],th_tilt_deg,z_bottom,cal_off_ang_ry,True)
+  #       T_angle = feature_offset(th_wv_wp1,p[0,0,0,d2r(th_tilt_deg[0] + get_angle_rx),d2r(th_tilt_deg[1] + get_angle_ry),d2r(th_tilt_deg[2])],wv_Line_Feature2)
+  #       T1 = p[T1[0],T1[1],T1[2],T_angle[3],T_angle[4],T_angle[5]]
+  #       ratio_t = ratio_t + 1/get_total
+  #       write_output_float_register(19,ratio_t)
+  
+  #       T2 = interpolate_pose(th_wv_wp1,th_wv_wp2,ratio_t)
+  #       T_angle = feature_offset(th_wv_wp1,p[0,0,0,d2r(th_tilt_deg[0] + get_angle_rx),d2r(th_tilt_deg[1] + get_angle_ry),d2r(th_tilt_deg[2])],wv_Line_Feature2)
+  #       T2 = p[T2[0],T2[1],T2[2],T_angle[3],T_angle[4],T_angle[5]]
+  
+  #       T_P = interpolate_pose(T1,T2,0.5)
+  #       T_angle = feature_offset(th_wv_wp1,p[0,0,0,d2r(th_tilt_deg[0] + get_angle_rx),d2r(th_tilt_deg[1] + get_angle_ry),d2r(th_tilt_deg[2])],wv_Line_Feature2)
+  #       T_P = p[T_P[0],T_P[1],T_P[2],T_angle[3],T_angle[4],T_angle[5]]
+  #       global cur_dis = move_dis_total-get_line_dist(T1,th_wv_wp2)*1000
+  
+  #       if(th_wv_gap[0]==1):
+  #         amplitude_gap = th_wv_weldpar[4] + (th_wv_gap[1]-th_wv_weldpar[4]) * (cur_dis/move_dis_total)
+  #         speed_gap = th_wv_weldpar[1] + (th_wv_gap[2]-th_wv_weldpar[1]) * (cur_dis/move_dis_total)
+  #         global wv_system_speed = calc_wv_spd(amplitude_gap,th_wv_wp1,th_wv_wp2,speed_gap,th_wv_weldpar[3],th_wving_delay)
+  #       end
+  
+  #       sin_dir = sin_dir * -1
+  #       if(th_wv_weldpar[5]==1):
+  #         T1 = feature_offset(T1,p[0,-(arc_x_off+plus_alpha_x)/1000,(arc_z_off+plus_alpha_z)/1000,0,0,0],wv_Line_Feature2)
+  #         T2 = feature_offset(T2,p[0,-(arc_x_off+plus_alpha_x)/1000,(arc_z_off+plus_alpha_z)/1000,0,0,0],wv_Line_Feature2)
+  
+  #         Tp1 = T1
+  
+  #         T_P = interpolate_pose(T1,T2,0.5)
+  #         T_P = p[T_P[0],T_P[1],T_P[2],T1[3],T1[4],T1[5]]
+  
+  #         Tp2 = feature_offset(T_P,p[0,th_dir*y_radius*sin_dir,0,0,0,0],wv_Line_Feature2)
+  #         Tp3 = T2
+  
+  #         write_output_float_register(4,arc_x_off)
+  #         write_output_float_register(5,-arc_z_off)
+  
+  #         if(ratio_t + 1/get_total >= 1):
+  #           background_pose = [Tp3,Tp3,Tp3,dumy_p]
+  #         else:
+  #           background_pose = [Tp1,Tp2,Tp3,dumy_p]
+  #         end
+  #     end
+  #     background_ready=1
+  #     sync()
+  #   end
+  # end
+  
+  # THREAD END
+  $ 6 "Weld_Parameter"
+  $ 7 "set_amplitude≔5"
+  global set_amplitude=5
+  $ 8 "set_frequency≔1.4"
+  global set_frequency=1.4
+  $ 9 "set_speed_cpm≔30"
+  global set_speed_cpm=30
+  $ 10 "set_dwell≔[0,0.2,0,0.2]"
+  global set_dwell=[0,0.2,0,0.2]
+  $ 11 "set_current≔180"
+  global set_current=180
+  $ 12 "set_voltage≔24.5"
+  global set_voltage=24.5
+  $ 13 "MoveJ"
+  $ 14 "Waypoint_1" "breakAfter"
+  movej(get_inverse_kin(pose_add(get_forward_kin(), pose_sub(p[.451748603291, .000593345906, .077142028472, 2.882180473328, .306165972743, 1.209922516058], p[.451748603291, .000593345906, .077142028472, 2.882180473328, .306165972743, 1.209922516058]))), a=1.3962634015954636, v=1.0471975511965976)
+  $ 15 "prep_p" "breakAfter"
+  movej([0.630305290222168, -1.1758058706866663, -1.1650188604937952, -2.2899120489703577, 1.5256625413894653, 2.203099250793457], a=1.3962634015954636, v=1.0471975511965976)
+  $ 16 "Folder"
+  $ 17 "If  False "
+  if (  False  ):
+    $ 18 "MoveJ"
+    $ 19 "y1" "breakAfter"
+    movej([1.2734144926071167, -1.65700608888735, -2.2611120382892054, -0.18554336229433233, 1.0222071409225464, 2.4516122341156006], a=1.3962634015954636, v=1.0471975511965976)
+    $ 20 "y2" "breakAfter"
+    movej([1.2527354955673218, -1.611093823109762, -2.3163910547839563, -0.16598302522768194, 1.03411865234375, 2.431872606277466], a=1.3962634015954636, v=1.0471975511965976)
+    $ 21 "z1" "breakAfter"
+    movej([1.3940683603286743, -1.852271858845846, -1.9808524290667933, -0.33716136613954717, 0.9564567804336548, 2.572744131088257], a=1.3962634015954636, v=1.0471975511965976)
+    $ 22 "z2" "breakAfter"
+    movej([1.462202787399292, -1.7996700445758265, -2.033656899129049, -0.3801949659930628, 0.9225556254386902, 2.6459712982177734], a=1.3962634015954636, v=1.0471975511965976)
+  end
+  while (True):
+    $ 23 "Robot Program"
+    $ 24 "var_1≔touch_4p_get_middle(y1,y2,z1,z2, True )"
+    global var_1=touch_4p_get_middle(p[.646943260601, .370198885431, .109820912246, -2.117048194495, -.407339280558, -1.939063892025],p[.646943241158, .354046804233, .109820774033, -2.117048385654, -.407339533675, -1.939063839519],p[.632517127415, .451219159513, .109820949537, -2.117048059207, -.407339174290, -1.939063874848],p[.611887814126, .451219171592, .109821081015, -2.117048008744, -.407338760628, -1.939063897943],  True  )
+    $ 25 "MoveL"
+    $ 26 "var_1" "breakAfter"
+    movel(pose_trans(Base, var_1), a=1.2, v=0.25)
+  end
+end

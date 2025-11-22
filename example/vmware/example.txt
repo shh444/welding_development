@@ -1,0 +1,28 @@
+ Program
+   BeforeStart
+     Script: hyundaiWelding.script
+     Script: mathnplane.script
+     Script: motion.script
+     Script: welding.script
+     Weld_Parameter
+       set_amplitude≔5
+       set_frequency≔1.4
+       set_speed_cpm≔30
+       set_dwell≔[0,0.2,0,0.2]
+       set_current≔180
+       set_voltage≔24.5
+     MoveJ
+       Waypoint_1
+       prep_p
+     Folder
+       If  False 
+         MoveJ
+           y1
+           y2
+           z1
+           z2
+   Robot Program
+     var_1≔touch_4p_get_middle(y1,y2,z1,z2, True )
+     MoveL
+       var_1
+     'set_wv_welding()'

@@ -1,0 +1,168 @@
+
+### SCRIPT START : Power Source Control - Hyundai Welding
+
+def pw_configured():
+# Function Description: Modifies user-settable parameters.
+# Parameter Description
+#  ----- [0] isHicomm : Determines whether the welder will use Modbus TCP or analog/digital.
+  global isHicomm = True
+end
+pw_configured()
+
+def inv_inching(time = 0.3):
+# Function Description: Reverse inching the wire backward for a specified duration.
+# Parameter Description
+#  ----- [0] time : Duration for the reverse inching action.
+# Example inv_inching(2)
+  write_welder(2,True)
+  sleep(time)
+  write_welder(2,False)
+end
+
+def read_welder(status):
+# Function Description: Retrieves values from the welding machine.
+# Parameter Description
+#  ----- [0] status : Retrieves the status of the requested number.
+# Example read_welder(4)
+  if(isHicomm):
+    return read_welder_hicomm(status)
+  else:
+    return read_welder_analog(status)
+  end
+end
+
+def read_welder_hicomm(status):
+# Function Description: Receives the requested status value from the welder by Modbus TCP.
+# Parameter Description
+#  ----- [0] status : Requested status value from the welder (4 - Stick, 5 - WCR).
+# Example read_welder(4) but isHicomm = True
+  status_addr = [1,2,4,8,16,32,64,128]
+  global r_data = read_port_register(211)
+  global b_data = integer_to_binary_list(r_data)
+  if(status_addr[status]<=r_data):
+    return b_data[status]
+  else:
+    return False
+  end
+end
+
+def read_welder_analog(status):
+# Function Description: Receives the requested status value from the welder by Digital Input.
+# Parameter Description
+#  ----- [0] status : Requested status value from the welder (4 - Stick, 5 - WCR).
+# Example read_welder(4) but isHicomm = False
+  status_addr = [6,6,6,6,1,0,6,6]
+  return get_standard_digital_in(status_addr[status])
+end
+
+def read_welder_control(status):
+# Function Description: Checks the welder control status.
+# Parameter Description
+#  ----- [0] status : Requests the status of the welder being controlled.
+# Example read_welder_control(0)
+  if(isHicomm):
+    return read_welder_control_hicomm(status)
+  else:
+    return read_welder_control_analog(status)
+  end
+end
+
+def read_welder_control_hicomm(status):
+# Function Description: Checks the welder control status by modbus.
+# Parameter Description
+#  ----- [0] status : Requests the status of the welder being controlled. 0 - welding, 1 - inch, 2 - inverse inch, 3 - gas check, 4 - stick check, 6 - robot error
+# Example read_welder_control(0) but isHicomm = True
+  status_addr = [1,2,4,8,16,32,64,128]
+  global r_data = read_port_register(202)
+  global b_data = integer_to_binary_list(r_data)
+  if(status_addr[status]<=r_data):
+    return b_data[status]
+  else:
+    return False
+  end
+end
+
+def read_welder_control_analog(status):
+# Function Description: Checks the welder control status by digital.
+# Parameter Description
+#  ----- [0] status : Requests the status of the welder being controlled. 0 - welding, 1 - inch, 2 - inverse inch, 3 - gas check, 4 - stick check, 6 - robot error
+# Example read_welder_control(0) but isHicomm = False
+  status_addr = [0,1,2,3,4,5]
+  return get_standard_digital_out(status_addr[status])
+end
+
+def write_welder(status,w_value):
+# Function Description: Sends a control signal to the welder.
+# Parameter Description
+#  ----- [0] status : Status of the welder to be controlled.
+#  ----- [1] w_value : Value of the welder to be controlled.
+# Example write_welder(0,True)
+  if(isHicomm):
+    write_welder_hicomm(status,w_value)
+  else:
+    write_welder_analog(status,w_value)
+  end
+end
+
+def write_welder_hicomm(status,w_value):
+# Function Description: Sends a control signal to the welder by modbus tcp.
+# Parameter Description
+#  ----- [0] status : Status of the welder to be controlled. (0 - torch, 1 - inch, 2 - inverse inch, 3 - gas check, 4 - stick check, 6 - robot error)
+#  ----- [1] w_value : Value of the welder to be controlled.
+# Example write_welder(0,True) but isHicomm = True
+  status_addr = [1,2,4,8,16,64]
+  write_port_register(201,1)
+  if(w_value):
+    r_data = status_addr[status]
+  elif(w_value==False):
+    r_data = 0
+  end
+  write_port_register(202,r_data)
+  write_port_register(149,r_data)
+end
+
+def write_welder_analog(status,w_value):
+# Function Description: Sends a control signal to the welder by digital.
+# Parameter Description
+#  ----- [0] status : Status of the welder to be controlled. (0 - torch, 1 - inch, 2 - inverse inch, 3 - gas check, 4 - stick check, 6 - robot error)
+#  ----- [1] w_value : Value of the welder to be controlled.
+# Example write_welder(0,True) but isHicomm = False
+  status_addr = [0,1,2,3,4,5]
+  set_standard_digital_out(status_addr[status],w_value)
+end
+
+def set_current_voltage(o_cur,o_vol):
+# Function Description: Sets the voltage/current to the welder.
+# Parameter Description
+#  ----- [0] o_cur : Current value to set.
+#  ----- [1] o_vol : Voltage value to set.
+# Example set_current_voltage(24.5,180)
+  if(isHicomm):
+    set_current_voltage_hicomm(o_cur,o_vol)
+  else:
+    set_current_voltage_analog(o_cur,o_vol)
+  end
+end
+
+def set_current_voltage_hicomm(o_cur,o_vol):
+# Function Description: Sets the voltage/current to the welder by modbus TCP.
+# Parameter Description
+#  ----- [0] o_cur : Current value to set.
+#  ----- [1] o_vol : Voltage value to set.
+# Example set_current_voltage(24.5,180) but isHicomm = True
+    write_port_register(133,o_cur)
+    write_port_register(134,o_vol*10)
+end
+
+def set_current_voltage_analog(o_cur,o_vol):
+# Function Description: Sets the voltage/current to the welder by analog.
+# Parameter Description
+#  ----- [0] o_cur : Current value to set.
+#  ----- [1] o_vol : Voltage value to set.
+# Example set_current_voltage(24.5,180) but isHicomm = False
+    vol_an=((o_vol-14)/2.8)/10
+    amp_an=((o_cur-60)/44)/10
+    set_standard_analog_out(0,vol_an)
+    set_standard_analog_out(1,amp_an)
+end
+### SCRIPT END : Power Source Control - Hyundai Welding
